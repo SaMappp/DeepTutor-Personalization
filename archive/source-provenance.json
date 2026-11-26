@@ -765,16 +765,16 @@
   {
     "source": "DeepTutor-local-ui/web/locales/en/app.json",
     "export": "overrides/frontend/web/locales/en/app.json",
-    "original_sha256": "37760d03d0cb7383399e89654f052b60783515eeac77d385dd02ae3f5eec0304",
-    "export_sha256": "37760d03d0cb7383399e89654f052b60783515eeac77d385dd02ae3f5eec0304",
-    "kind": "verified-reading-order-source"
+    "original_sha256": "8dbd0b7045ed252fc4ca5bdbbb3cd1fc3833e491efb9247cbf33254cafc6cea2",
+    "export_sha256": "8dbd0b7045ed252fc4ca5bdbbb3cd1fc3833e491efb9247cbf33254cafc6cea2",
+    "kind": "reading-lookup-source"
   },
   {
     "source": "DeepTutor-local-ui/web/locales/zh/app.json",
     "export": "overrides/frontend/web/locales/zh/app.json",
-    "original_sha256": "8b55ab5b16b391b60bd80e8e6d7028bd45257f85b2f78a91dda4591823785468",
-    "export_sha256": "8b55ab5b16b391b60bd80e8e6d7028bd45257f85b2f78a91dda4591823785468",
-    "kind": "verified-reading-order-source"
+    "original_sha256": "474b168713f6a4344cb20960dcdc3efd343212064cea9210f80314adb690b33d",
+    "export_sha256": "474b168713f6a4344cb20960dcdc3efd343212064cea9210f80314adb690b33d",
+    "kind": "reading-lookup-source"
   },
   {
     "source": "DeepTutor-knowledge-reading-sync/reading-order/test_order.py",
@@ -824,5 +824,96 @@
     "original_sha256": "6133d806d9bb1e5407e1830c949f367138d6b4d47e6c1b957b22ecfbd670b4a5",
     "export_sha256": "be70965f2f58056a72db5fa826f1b338e0a1b8567918951b6b1e72e89317f3fe",
     "kind": "offline-presentation-migration"
+  },
+  {
+    "source": "DeepTutor-local-ui/deeptutor/api/routers/reading_extensions.py",
+    "export": "overrides/desktop/deeptutor/api/routers/reading_extensions.py",
+    "original_sha256": "e6c98967bf1ab9c8448c2f8429818f8369028d832aaf5d21cbafc2732442392d",
+    "export_sha256": "38f8d4c25ab7787da7d7723d4015be7db227b1a59fd680d6be855fc91887faa5",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/deeptutor/reading/translation.py",
+    "export": "overrides/desktop/deeptutor/reading/translation.py",
+    "original_sha256": "f55075afc2f2d6feddb94aac29941a2e9fb3220f4c1bdae0dcc71e40b001cb68",
+    "export_sha256": "67a6db15f24c218b3503f6fd7f5b4874f39b930c7f600364678b96f438c3fc72",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/.gitignore",
+    "export": "overrides/frontend/.gitignore",
+    "original_sha256": "d3294b685439b4568f38b85b15056ae35232a76ca57f6574d9b51faa9818519d",
+    "export_sha256": "4c4d5ded4bccb1196179a0b0eca363647d06193518a0869bc504cc89fb251dbe",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/components/reading/AnnotationPopover.tsx",
+    "export": "overrides/frontend/web/components/reading/AnnotationPopover.tsx",
+    "original_sha256": "f1961671d6ee8b9d673734b1ce01240ad2a9efdae44f4686f7c1199d05e5a065",
+    "export_sha256": "557a5373d0ae732a936f3b24877c556148a7220e0d7bc89f484fe27a6a1e0ff6",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/components/reading/PdfDocumentView.tsx",
+    "export": "overrides/frontend/web/components/reading/PdfDocumentView.tsx",
+    "original_sha256": "1745c9eef081d314433c8577faaff5deac770a2192ed06c085ca3a712aff0c35",
+    "export_sha256": "14e9a453b671ca5b79bb7a6dc4cbdb9177822953ee49b4d8d073ae4a2a042991",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/components/reading/ReaderPane.tsx",
+    "export": "overrides/frontend/web/components/reading/ReaderPane.tsx",
+    "original_sha256": "d7e64bace2edcb9417e65668d84b6a68d015bae7dad9e1ccc9085e5c33343b70",
+    "export_sha256": "ae90f2a1cc1f9d479be261fafd780b820e6c636be9ad63325b3fb5398547953b",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/components/reading/ReadingLookup.tsx",
+    "export": "overrides/frontend/web/components/reading/ReadingLookup.tsx",
+    "original_sha256": "e20237f2088fdc685b00dbd2a26757253bd5d6641abd5b6b68a5d240e65a32ab",
+    "export_sha256": "89b41f60659ed8651540cbc97b4039711e0362d14c65a14ebf75af2e99fb8d77",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/contracts/generated/api.ts",
+    "export": "overrides/frontend/web/contracts/generated/api.ts",
+    "original_sha256": "22d5f8b8d89d22128415c6ac4c543f7c62f08d5c35390c03f5b21a9084b6d1e6",
+    "export_sha256": "22d5f8b8d89d22128415c6ac4c543f7c62f08d5c35390c03f5b21a9084b6d1e6",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/contracts/schema/openapi.json",
+    "export": "overrides/frontend/web/contracts/schema/openapi.json",
+    "original_sha256": "41c7b03370be6dfd1302c67765a7ee943423769ed29ad49ec2b1f939c177e460",
+    "export_sha256": "41c7b03370be6dfd1302c67765a7ee943423769ed29ad49ec2b1f939c177e460",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/lib/reading-lookup.ts",
+    "export": "overrides/frontend/web/lib/reading-lookup.ts",
+    "original_sha256": "0938fb153c76c692f141f34ccbfa2ad05a8c08e6c6bc87155172f8124333a85b",
+    "export_sha256": "ecd9a3e218e2a28add6faa36a778800d5393b896fce59e89ec2c1ab439c7f30f",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/scripts/prepare-reading-dictionary.py",
+    "export": "overrides/frontend/web/scripts/prepare-reading-dictionary.py",
+    "original_sha256": "847e9fb7072d31118be1ac94e8a1a07db991467229e6a5b8c217caca06454ac7",
+    "export_sha256": "847e9fb7072d31118be1ac94e8a1a07db991467229e6a5b8c217caca06454ac7",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/web/tests/e2e/pdf-reading-resize.audit.ts",
+    "export": "overrides/frontend/web/tests/e2e/pdf-reading-resize.audit.ts",
+    "original_sha256": "5cd5b14fd8134981d009243d73d3e6ef13835f6de21691ab5179ddfcc98fe66a",
+    "export_sha256": "d489d83fa2d3808677900d3864da9886edaa2a9d460462f1f4ea80ede63b764c",
+    "kind": "reading-lookup-source"
+  },
+  {
+    "source": "DeepTutor-local-ui/tests/check_quick_reading_translation.py",
+    "export": "tools/check_quick_reading_translation.py",
+    "original_sha256": "af046bf939004babbc83c7cb993d0d2c09b70e3ff72c6cc45f42d7edb7b594a8",
+    "export_sha256": "af046bf939004babbc83c7cb993d0d2c09b70e3ff72c6cc45f42d7edb7b594a8",
+    "kind": "reading-lookup-source"
   }
 ]

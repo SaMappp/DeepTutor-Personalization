@@ -117,7 +117,11 @@ $env:DEEPTUTOR_NATIVE_OCR_CONFIG='C:/your/private/native-ocr/configuration.json'
 
 旧文本资料可以重新添加原件进行升级，页数不匹配时会保留旧记录。对于原件仍在同一工作区知识库 `raw` 目录的资料，也可用 `tools/upgrade_legacy_presentations.py --workspace-data <该实例的data目录>` 检查匹配数。停止目标实例后，加 `--apply --backup-dir <私有备份目录>` 可备份并批量升级。脚本使用已应用补丁的后端环境，页码以原始幻灯片顺序为准。
 
-## 8. 模型、数据与升级
+## 8. 沉浸式阅读划词释义
+
+将桌面后端与前端补丁应用到同一 v1.7.1 源码树。普通离线词典可以在前端构建前从固定 ECDICT 快照生成。配置、隐私范围与定向验收见 [划词释义](READING_LOOKUP.md)。
+
+## 9. 模型、数据与升级
 
 首次配置由用户自己通过官方登录或获准 API 完成。`tools/provider_config.py` 默认只读检查；显式 `--apply` 才增量写入模型 profile，不更改活动默认模型。详见 `PROVIDER_INTEGRATIONS.md`。
 

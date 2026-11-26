@@ -1,3 +1,15 @@
+diff --git a/.gitignore b/.gitignore
+--- a/.gitignore
++++ b/.gitignore
+@@ -96,6 +96,8 @@
+ # PDF.js decoder files are copied from node_modules for local/dev and release
+ # builds; they are dependency-generated assets, not source files.
+ web/public/pdfjs/
++# Generated local ECDICT assets; prepare-reading-dictionary.py builds them.
++web/public/reading-dictionary/
+ # Per-process TypeScript configs used by isolated build/typecheck wrappers
+ web/tsconfig.deeptutor-*.json
+ # Temporary Next.js dist roots created by isolated build/test runs
 diff --git a/web/components/chat/home/ChatComposer.tsx b/web/components/chat/home/ChatComposer.tsx
 --- a/web/components/chat/home/ChatComposer.tsx
 +++ b/web/components/chat/home/ChatComposer.tsx
@@ -307,6 +319,594 @@ diff --git a/web/components/layout/LocationCrumbs.tsx b/web/components/layout/Lo
              <div className="dt-menu-label">{menuLabel}</div>
              <div className="dt-crumb-rows">
                {rows === null ? (
+diff --git a/web/components/reading/AnnotationPopover.tsx b/web/components/reading/AnnotationPopover.tsx
+--- a/web/components/reading/AnnotationPopover.tsx
++++ b/web/components/reading/AnnotationPopover.tsx
+@@ -1,8 +1,10 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
+ 'use client'
+ 
+ import dynamic from 'next/dynamic'
+ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+-import type { PointerEvent as ReactPointerEvent } from 'react'
++import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+ import {
+   BookmarkPlus,
+   Highlighter,
+@@ -35,6 +37,7 @@
+    * with "Ask about this" as its last icon.
+    */
+   aiActions?: PopoverAiAction[]
++  selectionContent?: ReactNode
+ }
+ 
+ export interface PopoverAiAction {
+@@ -82,6 +85,7 @@
+   onAsk,
+   onDismiss,
+   aiActions,
++  selectionContent,
+ }: AnnotationPopoverProps) {
+   const { t } = useTranslation()
+   const { isMobile } = useDevice()
+@@ -127,20 +131,21 @@
+     if (isMobile) return
+     const element = ref.current
+     if (!element) return
+-    const box = element.getBoundingClientRect()
+-    const margin = 10
+-    // Prefer above the selection; flip below when there is no room up there.
+-    let top = anchor.y - box.height - margin
+-    if (top < margin) top = anchor.y + 24
+-    const left = Math.min(
+-      Math.max(margin, anchor.x - box.width / 2),
+-      window.innerWidth - box.width - margin
+-    )
+-    setPosition({
+-      left,
+-      top: Math.min(top, window.innerHeight - box.height - margin),
+-    })
+-  }, [anchor.x, anchor.y, isMobile, noteOpen, overflowOpen])
++    const place = () => {
++      const box = element.getBoundingClientRect()
++      const margin = 10
++      let top = anchor.y - box.height - margin
++      if (top < margin) top = anchor.y + 24
++      const left = Math.max(margin, Math.min(anchor.x - box.width / 2, window.innerWidth - box.width - margin))
++      top = Math.max(margin, Math.min(top, window.innerHeight - box.height - margin))
++      setPosition(previous => previous.left === left && previous.top === top ? previous : { left, top })
++    }
++    place()
++    if (!selectionContent || typeof ResizeObserver === 'undefined') return
++    const observer = new ResizeObserver(place)
++    observer.observe(element)
++    return () => observer.disconnect()
++  }, [anchor.x, anchor.y, isMobile, noteOpen, overflowOpen, selectionContent])
+ 
+   useEffect(() => {
+     const onKey = (event: KeyboardEvent) => {
+@@ -170,6 +175,7 @@
+ 
+   const body = (
+     <>
++      {selectionContent}
+       <div className="flex items-center gap-1">
+         <div className="flex items-center gap-0.5 pr-1">
+           {ANNOTATION_COLORS.map(swatch => (
+diff --git a/web/components/reading/PdfDocumentView.tsx b/web/components/reading/PdfDocumentView.tsx
+--- a/web/components/reading/PdfDocumentView.tsx
++++ b/web/components/reading/PdfDocumentView.tsx
+@@ -1,3 +1,5 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
+ "use client";
+ 
+ import {
+@@ -30,6 +32,8 @@
+   normaliseRects,
+ } from "@/lib/reading-selection";
+ import { PdfPage } from "./PdfPage";
++import { PdfHoverLookup, pdfTextContext, type LookupText } from "./ReadingLookup";
++import { isEnglishSelection, QUICK_TRANSLATION_LIMIT } from "@/lib/reading-lookup";
+ 
+ /** Pages kept rendered on each side of the viewport. */
+ const RENDER_MARGIN = 1;
+@@ -51,6 +55,7 @@
+   selectors?: ReadingTextSelector[];
+   /** Viewport coordinates of the selection, for popover placement. */
+   anchor: { x: number; y: number };
++  lookup?: LookupText;
+ }
+ 
+ export interface JumpRequest {
+@@ -69,6 +74,8 @@
+   onSelection: (payload: SelectionPayload | null) => void;
+   onAnnotationClick?: (annotation: AnnotationItem) => void;
+   onVisibleLocatorChange?: (locator: number) => void;
++  lookupTitle?: string;
++  hoverLookup?: boolean;
+ }
+ 
+ /**
+@@ -89,6 +96,8 @@
+   onSelection,
+   onAnnotationClick,
+   onVisibleLocatorChange,
++  lookupTitle,
++  hoverLookup = false,
+ }: PdfDocumentViewProps) {
+   const { t } = useTranslation();
+   const scrollRef = useRef<HTMLDivElement | null>(null);
+@@ -472,14 +481,25 @@
+     }
+     const last = clientRects[clientRects.length - 1];
+     const text = selectionTextWithoutLineNumbers(range);
++    const layer = startElement?.closest<HTMLElement>(".textLayer");
++    const lookupText = text || quote;
++    const lookup = lookupTitle !== undefined && layer?.contains(range.endContainer)
++      && isEnglishSelection(lookupText)
++      ? {
++          locator,
++          text: lookupText,
++          context: lookupText.length <= QUICK_TRANSLATION_LIMIT ? pdfTextContext(layer, range) : "",
++        }
++      : undefined;
+     onSelection({
+       locator,
+       quote,
+       ...(text ? { text } : {}),
+       rects,
+       anchor: { x: last.left + last.width / 2, y: last.top },
++      lookup,
+     });
+-  }, [onSelection]);
++  }, [lookupTitle, onSelection]);
+ 
+   // -- render --------------------------------------------------------------
+ 
+@@ -537,6 +557,7 @@
+           )}
+         </div>
+       )}
++      {doc && hoverLookup && <PdfHoverLookup scrollRef={scrollRef} title={lookupTitle ?? ""} />}
+     </div>
+   );
+ }
+diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/ReaderPane.tsx
+--- a/web/components/reading/ReaderPane.tsx
++++ b/web/components/reading/ReaderPane.tsx
+@@ -1,3 +1,5 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
+ "use client";
+ 
+ import dynamic from "next/dynamic";
+@@ -17,6 +19,8 @@
+   MoreHorizontal,
+   Loader2,
+   History,
++  Languages,
++  MousePointer2,
+   PanelRightClose,
+   PanelRightOpen,
+   X,
+@@ -49,6 +53,7 @@
+   type SelectionPayload,
+ } from "./PdfDocumentView";
+ import { ReadingExtensionBar } from "./ReadingExtensionBar";
++import { SelectionMeaning } from "./ReadingLookup";
+ import {
+   useReadingActions,
+   type ReadingActionEntry,
+@@ -88,6 +93,7 @@
+ /** Event the reader dispatches to prefill the composer from a selection. */
+ export const READER_ASK_EVENT = "dt:reader-ask";
+ const AUTO_JUMP_KEY = "dt.reader.autoJump";
++const HOVER_LOOKUP_KEY = "dt.reader.hoverLookup";
+ 
+ function locationEntry(
+   material: MaterialDetail,
+@@ -211,7 +217,14 @@
+   const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(
+     null,
+   );
+-  const [selection, setSelection] = useState<SelectionPayload | null>(null);
++  const [documentSelection, setDocumentSelection] = useState<{
++    materialId: string;
++    payload: SelectionPayload;
++  } | null>(null);
++  const selectedMaterialId = material?.material_id;
++  const selection = documentSelection?.materialId === selectedMaterialId
++    ? documentSelection?.payload ?? null
++    : null;
+   // Whether the annotation popover is showing, kept apart from whether there
+   // IS a selection. They used to be the same flag, and the popover dismisses
+   // itself on a document-level, capture-phase `pointerdown` — so pressing a
+@@ -222,16 +235,32 @@
+   // fetch, no spinner, no error: 引导我 / 翻译成英文 / 翻译成中文 / 解释词汇
+   // have been unreachable by pointer since the toolbar shipped.
+   const [popoverOpen, setPopoverOpen] = useState(false);
++  const [hoverLookup, setHoverLookup] = useState(false);
++  const [lookupModel, setLookupModel] = useState(false);
++  useEffect(() => {
++    const frame = window.requestAnimationFrame(() => {
++      setHoverLookup(browserStorage.readRaw("local", HOVER_LOOKUP_KEY) === "1");
++    });
++    return () => window.cancelAnimationFrame(frame);
++  }, []);
++  const toggleHoverLookup = () => {
++    browserStorage.writeRaw("local", HOVER_LOOKUP_KEY, hoverLookup ? "0" : "1");
++    setHoverLookup(!hoverLookup);
++  };
++  const toggleLookupModel = useCallback(() => setLookupModel((enabled) => !enabled), []);
++  const canLookup = Boolean(material?.has_raw_view && material.render_mode !== "epub");
+ 
+   /** One place to open a selection, so the popover cannot drift out of step. */
+   const openSelection = useCallback((payload: SelectionPayload | null) => {
+-    setSelection(payload);
++    setDocumentSelection(payload && selectedMaterialId
++      ? { materialId: selectedMaterialId, payload }
++      : null);
+     setPopoverOpen(payload !== null);
+-  }, []);
++  }, [selectedMaterialId]);
+ 
+   /** Drop the selection entirely — it is stale, not merely unfocused. */
+   const clearSelection = useCallback(() => {
+-    setSelection(null);
++    setDocumentSelection(null);
+     setPopoverOpen(false);
+   }, []);
+   const [jump, setJump] = useState<JumpRequest | null>(null);
+@@ -952,6 +981,16 @@
+       active: autoJump,
+       onSelect: toggleAutoJump,
+     });
++    if (canLookup) {
++      items.push({
++        key: "lookup-model",
++        icon: Languages,
++        label: t("Model translation for selections"),
++        hint: t("Sends the selection and a short excerpt to your configured model."),
++        active: lookupModel,
++        onSelect: toggleLookupModel,
++      });
++    }
+     if (ownAnnotationList) {
+       items.push({
+         key: "annotations",
+@@ -972,9 +1011,11 @@
+     return items;
+   }, [
+     autoJump,
++    canLookup,
+     exporting,
+     hasHistory,
+     locationHistory,
++    lookupModel,
+     material,
+     ownAnnotationList,
+     runExport,
+@@ -982,6 +1023,7 @@
+     stepHistory,
+     t,
+     toggleAutoJump,
++    toggleLookupModel,
+   ]);
+   const menuHosted = useWorkspaceMenuSection("material", menuItems);
+ 
+@@ -1066,6 +1108,15 @@
+                 })
+               )}
+             </span>
++            {canLookup && (
++              <HeaderButton
++                icon={MousePointer2}
++                label={t("Hover to look up English words")}
++                active={hoverLookup}
++                onClick={toggleHoverLookup}
++                className="hidden md:inline-flex"
++              />
++            )}
+             {onToggleBookmark && (
+               <HeaderButton
+                 icon={bookmarkedHere ? BookmarkCheck : Bookmark}
+@@ -1142,6 +1193,15 @@
+             active={autoJump}
+             onClick={toggleAutoJump}
+           />
++          {canLookup && (
++            <MenuToolButton
++              icon={Languages}
++              label={t("Model translation for selections")}
++              hint={t("Sends the selection and a short excerpt to your configured model.")}
++              active={lookupModel}
++              onClick={toggleLookupModel}
++            />
++          )}
+           {ownAnnotationList && (
+             <MenuToolButton
+               icon={showAnnotations ? PanelRightClose : PanelRightOpen}
+@@ -1283,6 +1343,8 @@
+               jump={materialJump}
+               highlightedAnnotationId={activeAnnotationId}
+               onSelection={openSelection}
++              lookupTitle={`${material.title} ${material.filename}`}
++              hoverLookup={hoverLookup}
+               onAnnotationClick={(annotation) =>
+                 setActiveAnnotationId(annotation.annotation_id)
+               }
+@@ -1341,6 +1403,16 @@
+           onCitation={(color) => commitSelection("citation", color)}
+           onAsk={() => askAboutSelection()}
+           aiActions={aiActions}
++          selectionContent={canLookup && selection.lookup && (
++            <SelectionMeaning
++              key={`${material.material_id}:${selection.locator}:${selection.lookup.context}:${selection.lookup.text}`}
++              materialId={material.material_id}
++              selection={selection.lookup}
++              title={`${material.title} ${material.filename}`}
++              useModel={lookupModel}
++              enableModel={() => setLookupModel(true)}
++            />
++          )}
+           // Closes the popover WITHOUT dropping the selection, so the
+           // toolbar's selection-gated actions stay reachable.
+           onDismiss={() => setPopoverOpen(false)}
+diff --git a/web/components/reading/ReadingLookup.tsx b/web/components/reading/ReadingLookup.tsx
+new file mode 100644
+--- /dev/null
++++ b/web/components/reading/ReadingLookup.tsx
+@@ -0,0 +1,248 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
++"use client";
++
++import { useEffect, useState, type RefObject } from "react";
++import { createPortal } from "react-dom";
++import { useTranslation } from "react-i18next";
++import { apiFetch, apiUrl } from "@/shared/api/client";
++import {
++  courseMeaning,
++  localDictionaryMeaning,
++  QUICK_TRANSLATION_LIMIT,
++  wordAtTextOffset,
++  type LookupMeaning,
++} from "@/lib/reading-lookup";
++
++export interface LookupText {
++  text: string;
++  context: string;
++  locator: number;
++}
++
++type HoverWord = LookupText & { wordBox: DOMRect };
++
++type CaretDocument = Document & {
++  caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
++  caretRangeFromPoint?: (x: number, y: number) => Range | null;
++};
++
++export function pdfTextContext(layer: HTMLElement, range: Range) {
++  const before = document.createRange();
++  before.selectNodeContents(layer);
++  before.setEnd(range.startContainer, range.startOffset);
++  const after = document.createRange();
++  after.selectNodeContents(layer);
++  after.setStart(range.endContainer, range.endOffset);
++  return before.toString().slice(-80) + range.toString() + after.toString().slice(0, 80);
++}
++
++export function PdfHoverLookup({ scrollRef, title }: {
++  scrollRef: RefObject<HTMLDivElement | null>;
++  title: string;
++}) {
++  const [word, setWord] = useState<HoverWord | null>(null);
++
++  useEffect(() => {
++    const root = scrollRef.current;
++    if (!root) return;
++    let candidate: { node: Node; start: number; box: DOMRect } | null = null;
++    let timer: number | undefined;
++
++    function clear() {
++      if (!candidate) return;
++      window.clearTimeout(timer);
++      candidate = null;
++      setWord(null);
++    }
++
++    function move(event: PointerEvent) {
++      if (event.pointerType !== "mouse" || event.buttons !== 0) return clear();
++      const layer = (event.target as HTMLElement).closest<HTMLElement>(".textLayer");
++      const page = layer?.closest<HTMLElement>("[data-reader-unit]");
++      if (!layer || !page || window.getSelection()?.isCollapsed === false) return clear();
++
++      const { clientX: x, clientY: y } = event;
++      const doc: CaretDocument = document;
++      const caret = doc.caretPositionFromPoint?.(x, y);
++      const fallback = caret ? null : doc.caretRangeFromPoint?.(x, y);
++      const node = caret?.offsetNode ?? fallback?.startContainer;
++      const offset = caret?.offset ?? fallback?.startOffset;
++      if (!node || node.nodeType !== Node.TEXT_NODE || !layer.contains(node) || offset === undefined) {
++        return clear();
++      }
++      const match = wordAtTextOffset(node.textContent ?? "", offset);
++      if (!match) return clear();
++      if (candidate?.node === node && candidate.start === match.start) {
++        const { left, right, top, bottom } = candidate.box;
++        if (x >= left && x <= right && y >= top && y <= bottom) return;
++        return clear();
++      }
++      const range = document.createRange();
++      range.setStart(node, match.start);
++      range.setEnd(node, match.end);
++      const wordBox = range.getBoundingClientRect();
++      if (x < wordBox.left || x > wordBox.right || y < wordBox.top || y > wordBox.bottom) return clear();
++      clear();
++      candidate = { node, start: match.start, box: wordBox };
++      timer = window.setTimeout(() => {
++        if (!layer.contains(node) || window.getSelection()?.isCollapsed === false) return clear();
++        setWord({
++          text: match.text,
++          context: pdfTextContext(layer, range),
++          locator: Number(page.dataset.readerUnit),
++          wordBox,
++        });
++      }, 500);
++    }
++
++    root.addEventListener("pointermove", move);
++    root.addEventListener("pointerleave", clear);
++    root.addEventListener("pointerdown", clear);
++    root.addEventListener("scroll", clear, { passive: true });
++    const resize = new ResizeObserver(clear);
++    resize.observe(root);
++    return () => {
++      window.clearTimeout(timer);
++      resize.disconnect();
++      root.removeEventListener("pointermove", move);
++      root.removeEventListener("pointerleave", clear);
++      root.removeEventListener("pointerdown", clear);
++      root.removeEventListener("scroll", clear);
++    };
++  }, [scrollRef]);
++
++  return word && (
++    <HoverMeaning key={`${word.locator}:${word.wordBox.x}:${word.wordBox.y}:${word.text}`} word={word} title={title} />
++  );
++}
++
++function HoverMeaning({ word, title }: { word: HoverWord; title: string }) {
++  const { t } = useTranslation();
++  const course = courseMeaning(word.text, word.context, title);
++  const courseTranslation = course?.translation;
++  const [meaning, setMeaning] = useState<LookupMeaning | null>();
++  useEffect(() => {
++    if (courseTranslation) return;
++    let active = true;
++    void localDictionaryMeaning(word.text).then((result) => {
++      if (active) setMeaning(result);
++    });
++    return () => { active = false; };
++  }, [courseTranslation, word.text]);
++  const result = course ?? meaning;
++  if (result === undefined) return null;
++  const left = Math.max(8, Math.min(word.wordBox.left, window.innerWidth - 288));
++  const below = word.wordBox.bottom + 8;
++  // The generated PDF text layer has no React tooltip trigger to wrap.
++  /* eslint-disable no-restricted-syntax */
++  return createPortal(
++    <div
++      role="tooltip"
++      data-reading-hover-meaning
++      className="pointer-events-none fixed z-[69] max-w-[min(280px,calc(100vw-16px))] rounded-lg border border-[var(--border)] bg-[var(--popover)] px-2.5 py-1.5 text-[12px] leading-snug text-[var(--foreground)] shadow-lg"
++      style={below + 54 < window.innerHeight ? { left, top: below } : { left, bottom: window.innerHeight - word.wordBox.top + 8 }}
++    >
++      <span lang="en" className="mr-2 font-semibold">{word.text}</span>
++      <span lang={result ? "zh-Hans" : undefined}>{result?.translation ?? t("No offline meaning")}</span>
++    </div>,
++    document.body,
++  );
++  /* eslint-enable no-restricted-syntax */
++}
++
++export function SelectionMeaning({
++  materialId, selection, title, useModel, enableModel,
++}: {
++  materialId: string;
++  selection: LookupText;
++  title: string;
++  useModel: boolean;
++  enableModel: () => void;
++}) {
++  const { t } = useTranslation();
++  const course = courseMeaning(selection.text, selection.context, title);
++  const courseTranslation = course?.translation;
++  const [offline, setOffline] = useState<LookupMeaning | null>();
++  const [online, setOnline] = useState<LookupMeaning | null>();
++  const tooLong = selection.text.length > QUICK_TRANSLATION_LIMIT;
++
++  useEffect(() => {
++    if (courseTranslation || tooLong) return;
++    let active = true;
++    void localDictionaryMeaning(selection.text).then((result) => {
++      if (active) setOffline(result);
++    });
++    return () => { active = false; };
++  }, [courseTranslation, selection.text, tooLong]);
++
++  const modelNeeded = !tooLong && !course && offline !== undefined && (!offline || offline.ambiguous);
++  useEffect(() => {
++    if (!useModel || !modelNeeded) return;
++    const controller = new AbortController();
++    const { text, locator, context } = selection;
++    const translate = async () => {
++      try {
++        const response = await apiFetch(
++          apiUrl(`/api/reading/materials/${encodeURIComponent(materialId)}/quick-translation`),
++          {
++            method: "POST",
++            headers: { "Content-Type": "application/json" },
++            body: JSON.stringify({ locator, selection: text, context }),
++            signal: controller.signal,
++          },
++        );
++        if (!response.ok) throw new Error("Translation request failed");
++        const payload = await response.json();
++        if (typeof payload.translation !== "string" || !payload.translation.trim()) {
++          throw new Error("Missing translation");
++        }
++        if (!controller.signal.aborted) setOnline(payload);
++      } catch {
++        if (!controller.signal.aborted) setOnline(null);
++      }
++    };
++    const timer = window.setTimeout(() => void translate(), 160);
++    return () => {
++      window.clearTimeout(timer);
++      controller.abort();
++    };
++  }, [materialId, modelNeeded, selection, useModel]);
++
++  const result = (useModel ? online : undefined) ?? course ?? offline;
++  let status: string | undefined;
++  if (tooLong) status = t("Select a shorter passage (up to 480 characters).");
++  else if (useModel && modelNeeded && online === undefined) status = t("Translating…");
++  else if (useModel && modelNeeded && online === null) status = t("Translation unavailable. Try selecting again.");
++  else if (!result && offline === null) status = t("No offline meaning");
++  else if (!result) status = t("Looking up…");
++
++  return (
++    <div data-reading-selection-meaning className="mb-1.5 w-72 max-w-full border-b border-[var(--border)] px-2 pb-1.5 pt-1">
++      <p lang="en" className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]">
++        {selection.text}
++      </p>
++      <div role="status" className="mt-0.5 max-h-32 overflow-auto">
++        {result && <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{result.translation}</p>}
++        {result?.note && <p lang="zh-Hans" className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">{result.note}</p>}
++        {status && <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">{status}</p>}
++      </div>
++      {!useModel && modelNeeded && (
++        <button
++          type="button"
++          onClick={enableModel}
++          title={t("Sends the selection and a short excerpt to your configured model.")}
++          aria-describedby="reading-model-disclosure"
++          className="mt-1 rounded text-[11px] font-medium text-[var(--primary)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
++        >
++          {t("Enable model translation for this reading session")}
++        </button>
++      )}
++      {!useModel && modelNeeded && (
++        <p id="reading-model-disclosure" className="mt-0.5 text-[10px] leading-snug text-[var(--muted-foreground)]">
++          {t("Sends the selection and a short excerpt to your configured model.")}
++        </p>
++      )}
++    </div>
++  );
++}
 diff --git a/web/components/reading/workspace/ReadingBar.tsx b/web/components/reading/workspace/ReadingBar.tsx
 --- a/web/components/reading/workspace/ReadingBar.tsx
 +++ b/web/components/reading/workspace/ReadingBar.tsx
@@ -542,6 +1142,266 @@ diff --git a/web/components/reading/workspace/ReadingWorkspace.tsx b/web/compone
          </div>
          {scrimClass && (
            <button
+diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
+--- a/web/contracts/generated/api.ts
++++ b/web/contracts/generated/api.ts
+@@ -7478,6 +7478,26 @@
+     readonly patch?: never;
+     readonly trace?: never;
+   };
++  readonly "/api/reading/materials/{material_id}/quick-translation": {
++    readonly parameters: {
++      readonly query?: never;
++      readonly header?: never;
++      readonly path?: never;
++      readonly cookie?: never;
++    };
++    readonly get?: never;
++    readonly put?: never;
++    /**
++     * Quick Translate
++     * @description Translate a short PDF selection without creating a conversation turn.
++     */
++    readonly post: operations["quick_translate_api_reading_materials__material_id__quick_translation_post"];
++    readonly delete?: never;
++    readonly options?: never;
++    readonly head?: never;
++    readonly patch?: never;
++    readonly trace?: never;
++  };
+   readonly "/api/reading/materials/{material_id}/quiz/rewards": {
+     readonly parameters: {
+       readonly query?: never;
+@@ -16271,6 +16291,25 @@
+        * @default 0
+        */
+       readonly wrong: number;
++    };
++    /** QuickTranslationPayload */
++    readonly QuickTranslationPayload: {
++      /**
++       * Context
++       * @default
++       */
++      readonly context: string;
++      /** Locator */
++      readonly locator: number;
++      /** Selection */
++      readonly selection: string;
++    };
++    /** QuickTranslationResult */
++    readonly QuickTranslationResult: {
++      /** Note */
++      readonly note: string;
++      /** Translation */
++      readonly translation: string;
+     };
+     /** QuizAnswerItem */
+     readonly QuizAnswerItem: {
+@@ -19175,6 +19214,10 @@
+   components["schemas"]["QuestionBankMaterial"];
+ export type SchemaQuestionBankStats =
+   components["schemas"]["QuestionBankStats"];
++export type SchemaQuickTranslationPayload =
++  components["schemas"]["QuickTranslationPayload"];
++export type SchemaQuickTranslationResult =
++  components["schemas"]["QuickTranslationResult"];
+ export type SchemaQuizAnswerItem = components["schemas"]["QuizAnswerItem"];
+ export type SchemaQuizAnswersPayload =
+   components["schemas"]["QuizAnswersPayload"];
+@@ -36009,6 +36052,45 @@
+       };
+     };
+   };
++  readonly quick_translate_api_reading_materials__material_id__quick_translation_post: {
++    readonly parameters: {
++      readonly query?: never;
++      readonly header?: {
++        readonly Authorization?: string | null;
++      };
++      readonly path: {
++        readonly material_id: string;
++      };
++      readonly cookie?: {
++        readonly dt_token?: string | null;
++      };
++    };
++    readonly requestBody: {
++      readonly content: {
++        readonly "application/json": components["schemas"]["QuickTranslationPayload"];
++      };
++    };
++    readonly responses: {
++      /** @description Successful Response */
++      readonly 200: {
++        headers: {
++          readonly [name: string]: unknown;
++        };
++        content: {
++          readonly "application/json": components["schemas"]["QuickTranslationResult"];
++        };
++      };
++      /** @description Validation Error */
++      readonly 422: {
++        headers: {
++          readonly [name: string]: unknown;
++        };
++        content: {
++          readonly "application/json": components["schemas"]["HTTPValidationError"];
++        };
++      };
++    };
++  };
+   readonly list_quiz_rewards_api_reading_materials__material_id__quiz_rewards_get: {
+     readonly parameters: {
+       readonly query?: never;
+diff --git a/web/contracts/schema/openapi.json b/web/contracts/schema/openapi.json
+--- a/web/contracts/schema/openapi.json
++++ b/web/contracts/schema/openapi.json
+@@ -9639,6 +9639,51 @@
+           }
+         },
+         "title": "QuestionBankStats",
++        "type": "object"
++      },
++      "QuickTranslationPayload": {
++        "properties": {
++          "context": {
++            "default": "",
++            "maxLength": 720,
++            "title": "Context",
++            "type": "string"
++          },
++          "locator": {
++            "minimum": 1.0,
++            "title": "Locator",
++            "type": "integer"
++          },
++          "selection": {
++            "maxLength": 480,
++            "minLength": 1,
++            "title": "Selection",
++            "type": "string"
++          }
++        },
++        "required": [
++          "locator",
++          "selection"
++        ],
++        "title": "QuickTranslationPayload",
++        "type": "object"
++      },
++      "QuickTranslationResult": {
++        "properties": {
++          "note": {
++            "title": "Note",
++            "type": "string"
++          },
++          "translation": {
++            "title": "Translation",
++            "type": "string"
++          }
++        },
++        "required": [
++          "translation",
++          "note"
++        ],
++        "title": "QuickTranslationResult",
+         "type": "object"
+       },
+       "QuizAnswerItem": {
+@@ -49970,6 +50015,91 @@
+         ]
+       }
+     },
++    "/api/reading/materials/{material_id}/quick-translation": {
++      "post": {
++        "description": "Translate a short PDF selection without creating a conversation turn.",
++        "operationId": "quick_translate_api_reading_materials__material_id__quick_translation_post",
++        "parameters": [
++          {
++            "in": "path",
++            "name": "material_id",
++            "required": true,
++            "schema": {
++              "title": "Material Id",
++              "type": "string"
++            }
++          },
++          {
++            "in": "header",
++            "name": "Authorization",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Authorization"
++            }
++          },
++          {
++            "in": "cookie",
++            "name": "dt_token",
++            "required": false,
++            "schema": {
++              "anyOf": [
++                {
++                  "type": "string"
++                },
++                {
++                  "type": "null"
++                }
++              ],
++              "title": "Dt Token"
++            }
++          }
++        ],
++        "requestBody": {
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/QuickTranslationPayload"
++              }
++            }
++          },
++          "required": true
++        },
++        "responses": {
++          "200": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/QuickTranslationResult"
++                }
++              }
++            },
++            "description": "Successful Response"
++          },
++          "422": {
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/HTTPValidationError"
++                }
++              }
++            },
++            "description": "Validation Error"
++          }
++        },
++        "summary": "Quick Translate",
++        "tags": [
++          "reading-extensions"
++        ]
++      }
++    },
+     "/api/reading/materials/{material_id}/quiz/rewards": {
+       "get": {
+         "operationId": "list_quiz_rewards_api_reading_materials__material_id__quiz_rewards_get",
 diff --git a/web/lib/chat-reasoning.ts b/web/lib/chat-reasoning.ts
 new file mode 100644
 --- /dev/null
@@ -588,6 +1448,277 @@ diff --git a/web/lib/llm-options.ts b/web/lib/llm-options.ts
    is_active_default: boolean;
  }
  
+diff --git a/web/lib/reading-lookup.ts b/web/lib/reading-lookup.ts
+new file mode 100644
+--- /dev/null
++++ b/web/lib/reading-lookup.ts
+@@ -0,0 +1,266 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
++export const QUICK_TRANSLATION_LIMIT = 480;
++const ENGLISH_WORD = /[a-zA-Z][a-zA-Z]*(?:['’\-][a-zA-Z]+)*/g;
++
++export interface LookupMeaning {
++  translation: string;
++  note?: string;
++  ambiguous?: boolean;
++}
++
++const courseTerms: Record<string, Record<string, string>> = {
++  algebra: {
++    basis: "基",
++    bases: "基（basis 的复数）",
++    span: "张成；作名词时指张成空间",
++    spans: "张成",
++    spanning: "张成",
++    "linear span": "线性张成空间",
++    rank: "秩",
++    nullity: "零化度（零空间的维数）",
++    kernel: "核（映到零向量的向量所组成的空间）",
++    image: "像（线性映射的输出构成的空间）",
++    range: "值域（线性映射的像）",
++    "linear combination": "线性组合",
++    "linearly independent": "线性无关",
++    "linear independence": "线性无关性",
++    "linearly dependent": "线性相关",
++    "linear dependence": "线性相关性",
++    "row echelon form": "行阶梯形",
++    "reduced row echelon form": "简化行阶梯形",
++    pivot: "主元",
++    "free variable": "自由变量",
++    "leading entry": "首个非零元",
++    "elementary row operation": "初等行变换",
++    "column space": "列空间",
++    "row space": "行空间",
++    "null space": "零空间",
++    "vector space": "向量空间",
++    subspace: "子空间",
++    "identity matrix": "单位矩阵",
++    transpose: "转置",
++    "linear map": "线性映射",
++    "linear transformation": "线性变换",
++    transformation: "变换",
++    determinant: "行列式",
++    eigenvalue: "特征值",
++    eigenvector: "特征向量",
++    eigenspace: "特征空间",
++    invertible: "可逆",
++    singular: "奇异的（矩阵不可逆）",
++    orthogonal: "正交",
++    orthonormal: "标准正交",
++    projection: "投影",
++    dimension: "维数",
++    homogeneous: "齐次的",
++    "dot product": "点积",
++    "inner product": "内积",
++    "augmented matrix": "增广矩阵",
++    "coefficient matrix": "系数矩阵",
++    "standard basis": "标准基",
++    "change of basis": "换基",
++    "gaussian elimination": "高斯消元法",
++    "square matrix": "方阵",
++    "diagonal matrix": "对角矩阵",
++    diagonalizable: "可对角化",
++    multiplicity: "重数",
++  },
++  calculus: {
++    limit: "极限",
++    "one-sided limit": "单侧极限",
++    continuity: "连续性",
++    continuous: "连续的",
++    derivative: "导数",
++    differentiation: "求导",
++    differentiate: "对……求导",
++    differentiable: "可微（单变量情形下可导）",
++    integration: "积分运算",
++    integrable: "可积的",
++    integral: "积分",
++    "definite integral": "定积分",
++    "indefinite integral": "不定积分",
++    "improper integral": "反常积分（广义积分）",
++    antiderivative: "原函数",
++    "chain rule": "链式法则",
++    "mean value theorem": "中值定理",
++    "fundamental theorem of calculus": "微积分基本定理",
++    "critical point": "临界点",
++    "inflection point": "拐点",
++    concave: "凹的（注意课件中 concave up/down 的方向）",
++    convex: "凸的",
++    asymptote: "渐近线",
++    convergence: "收敛",
++    convergent: "收敛的",
++    divergence: "发散",
++    divergent: "发散的",
++    sequence: "数列",
++    series: "级数",
++    "power series": "幂级数",
++    "partial derivative": "偏导数",
++    gradient: "梯度",
++    "rate of change": "变化率",
++    "with respect to": "关于；对……而言",
++    "tangent line": "切线",
++    "secant line": "割线",
++    slope: "斜率",
++    "integration by parts": "分部积分",
++    substitution: "换元",
++    "riemann sum": "黎曼和",
++    "local maximum": "局部极大值",
++    "local minimum": "局部极小值",
++    "taylor series": "泰勒级数",
++    "radius of convergence": "收敛半径",
++  },
++  python: {
++    return: "返回（把结果交回调用处）",
++    returns: "返回（把结果交回调用处）",
++    "return value": "返回值",
++    "return statement": "return 语句（结束当前函数调用）",
++    scope: "作用域（名字可见的范围）",
++    "local scope": "局部作用域",
++    "global scope": "全局作用域",
++    "local variable": "局部变量",
++    "global variable": "全局变量",
++    parameter: "形参（定义函数时写的名字）",
++    argument: "实参（调用时传入的值或表达式）",
++    "keyword argument": "关键字实参",
++    "positional argument": "位置实参",
++    function: "函数",
++    call: "调用",
++    invocation: "调用",
++    string: "字符串",
++    integer: "整数",
++    float: "浮点数",
++    boolean: "布尔值",
++    list: "列表",
++    tuple: "元组",
++    dictionary: "字典（键值映射）",
++    mutable: "可变的",
++    immutable: "不可变的",
++    assignment: "赋值",
++    expression: "表达式",
++    statement: "语句",
++    indentation: "缩进",
++    loop: "循环",
++    iteration: "迭代",
++    iterable: "可迭代对象",
++    iterator: "迭代器",
++    slice: "切片",
++    slicing: "切片操作",
++    index: "索引（序列中的位置）",
++    exception: "异常",
++    "raise an exception": "引发异常",
++    module: "模块",
++    import: "导入",
++    append: "追加到末尾",
++    "list comprehension": "列表推导式",
++    unpacking: "解包",
++    aliasing: "别名引用（不同名字引用同一对象）",
++    recursion: "递归",
++    "base case": "递归终止条件",
++    traceback: "异常回溯",
++    "control flow": "控制流",
++    "conditional statement": "条件语句",
++    "data type": "数据类型",
++    "type conversion": "类型转换",
++    "default parameter": "带默认值的形参",
++    "nested loop": "嵌套循环",
++    "in place": "原地（直接修改原对象）",
++  },
++};
++
++const courseSignals: ReadonlyArray<readonly [string, RegExp]> = [
++  ["algebra", /\b(?:linear algebra|matrix|matrices|vectors?|eigen\w*|la[\s_-]*\d+)\b|线性代数|线代/gi],
++  ["calculus", /\b(?:calculus|derivatives?|integration|differential|riemann|antiderivatives?)\b|微积分|高等数学|高数/gi],
++  ["python", /\b(?:python|eng[\s_-]*2002|programming|tuples?|def|elif|indentation)\b|程序设计|编程/gi],
++];
++
++const commonTerms: Record<string, string> = {
++  "if and only if": "当且仅当",
++  "such that": "使得；满足……",
++  "subject to": "受……约束；满足……条件",
++  "without loss of generality": "不失一般性",
++  "for each": "对于每一个",
++  "at least": "至少",
++  "at most": "至多",
++  "in terms of": "用……表示；从……角度",
++  "with respect to": "关于；对……而言",
++  respectively: "分别地（按前面给出的顺序）",
++  arbitrary: "任意的",
++  sufficient: "充分的",
++  necessary: "必要的",
++  equivalent: "等价的；等效的",
++  denote: "表示；记作",
++  implies: "蕴含；意味着",
++  satisfy: "满足",
++  corresponding: "对应的",
++};
++
++export function lookupKey(text: string) {
++  return text
++    .normalize("NFKC")
++    .toLowerCase()
++    .replace(/\u00ad/g, "")
++    .replace(/[‐‑]/g, "-")
++    .replace(/’/g, "'")
++    .replace(/\s+/g, " ")
++    .trim()
++    .replace(/^[("'\[]+|[.!?,:;"')\]]+$/g, "");
++}
++
++export function isEnglishSelection(text: string) {
++  return /[a-zA-Z]{2,}/.test(text) && !/\p{Script=Han}/u.test(text);
++}
++
++export function wordAtTextOffset(text: string, offset: number) {
++  for (const match of text.matchAll(ENGLISH_WORD)) {
++    const end = match.index + match[0].length;
++    if (match.index <= offset && offset <= end && match[0].length > 1) {
++      return { text: match[0], start: match.index, end };
++    }
++    if (match.index > offset) break;
++  }
++  return null;
++}
++
++export function courseMeaning(text: string, nearby: string, title: string): LookupMeaning | null {
++  const key = lookupKey(text);
++  const ranked = courseSignals
++    .map(([course, signals]) => ({
++      course,
++      score: new Set(nearby.match(signals)?.map((match) => match.toLowerCase())).size
++        + (title.match(signals)?.length ?? 0) * 3,
++    }))
++    .sort((a, b) => b.score - a.score);
++  if (ranked[0].score > ranked[1].score) {
++    const meaning = courseTerms[ranked[0].course][key];
++    if (typeof meaning === "string") return { translation: meaning };
++  }
++  const meaning = commonTerms[key];
++  return typeof meaning === "string" ? { translation: meaning } : null;
++}
++
++type Dictionary = Record<string, string>;
++const shards = new Map<string, Promise<Dictionary>>();
++
++export async function localDictionaryMeaning(text: string): Promise<LookupMeaning | null> {
++  const key = lookupKey(text);
++  if (!/^[a-z][a-z0-9' -]{0,62}$/.test(key)) return null;
++  const letter = key[0];
++  let shard = shards.get(letter);
++  if (!shard) {
++    // The static URL contains only the first letter. The word stays in memory.
++    shard = fetch(`/reading-dictionary/${letter}.json`)
++      .then((response) => response.ok ? response.json() as Promise<Dictionary> : {})
++      .catch(() => {
++        shards.delete(letter);
++        return {};
++      });
++    shards.set(letter, shard);
++  }
++  const value = (await shard)[key];
++  return typeof value === "string"
++    ? { translation: value, ambiguous: value.includes("；") }
++    : null;
++}
 diff --git a/web/lib/reading-workspace-api.ts b/web/lib/reading-workspace-api.ts
 --- a/web/lib/reading-workspace-api.ts
 +++ b/web/lib/reading-workspace-api.ts
@@ -630,6 +1761,22 @@ diff --git a/web/locales/en/app.json b/web/locales/en/app.json
    "Nothing here yet": "Nothing here yet",
    "Open folder": "Open folder",
    "Recent conversations": "Recent conversations",
+@@ -6406,5 +6410,14 @@
+   "Reset learning text": "Reset learning text",
+   "language.portuguese": "Portuguese",
+   "language.japanese": "Japanese",
+-  "language.turkish": "Türkçe"
++  "language.turkish": "Türkçe",
++  "Hover to look up English words": "Hover to look up English words",
++  "Model translation for selections": "Model translation for selections",
++  "Sends the selection and a short excerpt to your configured model.": "Sends the selection and a short excerpt to your configured model.",
++  "Enable model translation for this reading session": "Enable model translation for this reading session",
++  "No offline meaning": "No offline meaning",
++  "Select a shorter passage (up to 480 characters).": "Select a shorter passage (up to 480 characters).",
++  "Translation unavailable. Try selecting again.": "Translation unavailable. Try selecting again.",
++  "Translating…": "Translating…",
++  "Looking up…": "Looking up…"
+ }
 diff --git a/web/locales/zh/app.json b/web/locales/zh/app.json
 --- a/web/locales/zh/app.json
 +++ b/web/locales/zh/app.json
@@ -644,6 +1791,108 @@ diff --git a/web/locales/zh/app.json b/web/locales/zh/app.json
    "Nothing here yet": "这里还没有内容",
    "Open folder": "打开资料组",
    "Recent conversations": "最近对话",
+@@ -6406,5 +6410,14 @@
+   "Reset learning text": "重置学习文字",
+   "language.portuguese": "葡萄牙语",
+   "language.japanese": "日语",
+-  "language.turkish": "Türkçe"
++  "language.turkish": "Türkçe",
++  "Hover to look up English words": "悬停查词",
++  "Model translation for selections": "划选时使用模型翻译",
++  "Sends the selection and a short excerpt to your configured model.": "会将选中文字和少量上下文发送给你配置的模型。",
++  "Enable model translation for this reading session": "本次阅读启用模型划译",
++  "No offline meaning": "本机词典没有匹配的释义",
++  "Select a shorter passage (up to 480 characters).": "请缩短选区（最多 480 字符）。",
++  "Translation unavailable. Try selecting again.": "暂时无法翻译，请重新划选。",
++  "Translating…": "正在翻译…",
++  "Looking up…": "查词中…"
+ }
+diff --git a/web/scripts/prepare-reading-dictionary.py b/web/scripts/prepare-reading-dictionary.py
+new file mode 100644
+--- /dev/null
++++ b/web/scripts/prepare-reading-dictionary.py
+@@ -0,0 +1,81 @@
++# SPDX-License-Identifier: Apache-2.0
++"""Build same-origin English-Chinese lookup assets from a local ECDICT snapshot."""
++
++import argparse
++import csv
++import hashlib
++import json
++from pathlib import Path
++import re
++import shutil
++import string
++import unicodedata
++
++
++SOURCE_COMMIT = "39cfb9672c0906b63569e0453c2e6abfb9ab182a"
++CSV_SHA256 = "d1ecbdf9ee2b920afb6f430ca6b6bb9f559588cf0dff86e04bd255f9390843cc"
++LICENSE_SHA256 = "f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f"
++WORD = re.compile(r"[a-z][a-z0-9' -]{0,62}")
++HAN = re.compile(r"[\u3400-\u9fff]")
++PART_OF_SPEECH = re.compile(r"^(?:[a-z]{1,5}\.\s*)+")
++
++
++def meaning(translation):
++    senses = []
++    for entry in re.split(r"\\n|\r?\n", translation):
++        entry = PART_OF_SPEECH.sub("", entry.strip())
++        if entry.startswith(("[网络]", "[网络释义]")):
++            continue
++        for sense in re.split(r"[；;]", entry):
++            sense = sense.strip(" ，,。")
++            if 0 < len(sense) <= 52 and HAN.search(sense) and sense not in senses:
++                senses.append(sense)
++            if len(senses) == 2:
++                return "；".join(senses)
++    return "；".join(senses)
++
++
++def build(source, license_path, output):
++    with source.open("rb") as handle:
++        if hashlib.file_digest(handle, "sha256").hexdigest() != CSV_SHA256:
++            raise ValueError(f"Expected ECDICT ecdict.csv from {SOURCE_COMMIT}.")
++    if hashlib.sha256(license_path.read_bytes()).hexdigest() != LICENSE_SHA256:
++        raise ValueError(f"Expected the ECDICT MIT license from {SOURCE_COMMIT}.")
++
++    shards = {letter: {} for letter in string.ascii_lowercase}
++    with source.open(encoding="utf-8-sig", newline="") as handle:
++        for row in csv.DictReader(handle):
++            word = unicodedata.normalize("NFKC", row["word"]).lower().strip()
++            if not WORD.fullmatch(word):
++                continue
++            ranks = [int(row[key]) for key in ("bnc", "frq") if row[key].isdigit() and int(row[key])]
++            if not (row["tag"] or row["oxford"] == "1" or any(rank <= 60_000 for rank in ranks)):
++                continue
++            translation = meaning(row["translation"])
++            if translation:
++                shards[word[0]].setdefault(word, translation)
++
++    output.mkdir(parents=True, exist_ok=True)
++    shutil.copyfile(license_path, output / "LICENSE")
++    (output / "SOURCE.txt").write_text(
++        f"ECDICT, skywind3000 | https://github.com/skywind3000/ECDICT/tree/{SOURCE_COMMIT}\n"
++        "Derived contents: English headwords and up to two short Chinese senses.\n",
++        encoding="utf-8",
++    )
++    for letter, words in shards.items():
++        (output / f"{letter}.json").write_text(
++            json.dumps(words, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
++            encoding="utf-8",
++        )
++    print(f"Prepared {sum(map(len, shards.values())):,} entries in {output}")
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("csv", type=Path)
++    parser.add_argument("license", type=Path)
++    parser.add_argument(
++        "--output", type=Path, default=Path(__file__).resolve().parents[1] / "public/reading-dictionary",
++    )
++    args = parser.parse_args()
++    build(args.csv, args.license, args.output)
 diff --git a/web/tests/chat-reasoning-selector.spec.tsx b/web/tests/chat-reasoning-selector.spec.tsx
 new file mode 100644
 --- /dev/null
@@ -741,3 +1990,99 @@ new file mode 100644
 +    expect(screen.getByRole("button", {name: "Select model"})).not.toBeDisabled();
 +  });
 +});
+diff --git a/web/tests/e2e/pdf-reading-resize.audit.ts b/web/tests/e2e/pdf-reading-resize.audit.ts
+--- a/web/tests/e2e/pdf-reading-resize.audit.ts
++++ b/web/tests/e2e/pdf-reading-resize.audit.ts
+@@ -1,3 +1,5 @@
++// SPDX-License-Identifier: Apache-2.0
++// Modified by SaMappp for inline reading lookup; see NOTICE.
+ import { sourceModuleInventory } from "./fixtures/modules";
+ import { emptyLearningIndex } from "./fixtures/learning-index";
+ import { expect, test, type Locator } from "@playwright/test";
+@@ -8,12 +10,17 @@
+ const WORKSPACE_ID = "pdf-resize-workspace";
+ const SESSION_ID = "pdf-resize-session";
+ const PAGE_COUNT = 160;
++const LOOKUP_SENTENCE = "The rank of a matrix counts its pivots.";
+ 
+ function pdfFixture(): Buffer {
+   const document = new jsPDF({ format: "a4" });
+   for (let locator = 1; locator <= PAGE_COUNT; locator += 1) {
+     if (locator > 1) document.addPage();
+     document.text(`Resize regression page ${locator}`, 20, 30);
++    if (locator === 1) {
++      document.text(LOOKUP_SENTENCE, 20, 45);
++      document.text("This row shows an elaborate example.", 20, 55);
++    }
+   }
+   return Buffer.from(document.output("arraybuffer"));
+ }
+@@ -148,6 +155,68 @@
+   });
+ });
+ 
++test("looks up a PDF word offline and requires opt-in before translating the selection", async ({ page }) => {
++  let translationRequests = 0;
++  const routePath = `/api/reading/materials/${MATERIAL_ID}/quick-translation`;
++  await page.route((url) => url.pathname === routePath, async (route) => {
++    translationRequests += 1;
++    const payload = route.request().postDataJSON();
++    expect(payload.locator).toBe(1);
++    expect(payload.selection).toBe(LOOKUP_SENTENCE);
++    await route.fulfill({ json: { translation: "矩阵的秩等于主元的个数。", note: "" } });
++  });
++  await page.goto(`/learning/reading/${WORKSPACE_ID}/sessions/${SESSION_ID}`);
++  const line = page.locator(".textLayer span").filter({ hasText: LOOKUP_SENTENCE });
++  await expect(line).toHaveCount(1);
++  const position = await line.evaluate((element) => {
++    const range = new Range();
++    range.setStart(element.firstChild!, 4);
++    range.setEnd(element.firstChild!, 8);
++    const rect = range.getBoundingClientRect();
++    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
++  });
++  const hoverSwitch = page.getByRole("button", { name: "Hover to look up English words" });
++  await expect(hoverSwitch).toHaveAttribute("aria-pressed", "false");
++  await hoverSwitch.click();
++  await page.mouse.move(position.x, position.y);
++  await expect(page.locator("[data-reading-hover-meaning]")).toContainText("秩");
++  expect(translationRequests).toBe(0);
++  const dictionaryWord = await page.locator(".textLayer span").filter({ hasText: "elaborate example" }).evaluate((element) => {
++    const start = element.textContent!.indexOf("elaborate");
++    const range = new Range();
++    range.setStart(element.firstChild!, start);
++    range.setEnd(element.firstChild!, start + "elaborate".length);
++    const rect = range.getBoundingClientRect();
++    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
++  });
++  await page.mouse.move(dictionaryWord.x, dictionaryWord.y);
++  await expect(page.locator("[data-reading-hover-meaning]")).toContainText(/elaborate.*[\u3400-\u9fff]/);
++  await expect(page.locator("[data-reading-hover-meaning]")).not.toContainText("No offline meaning");
++  expect(translationRequests).toBe(0);
++  await page.mouse.move(2, 2);
++  await expect(page.locator("[data-reading-hover-meaning]")).toHaveCount(0);
++
++  await line.evaluate((element) => {
++    const range = new Range();
++    range.selectNodeContents(element);
++    const selection = window.getSelection()!;
++    selection.removeAllRanges();
++    selection.addRange(range);
++    element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
++  });
++  const meaning = page.locator("[data-reading-selection-meaning]");
++  await expect(meaning).toContainText(LOOKUP_SENTENCE);
++  const enable = meaning.getByRole("button", { name: "Enable model translation for this reading session" });
++  await expect(enable).toBeVisible();
++  expect(translationRequests).toBe(0);
++  await enable.click();
++  await expect(meaning).toContainText("矩阵的秩等于主元的个数。");
++  expect(translationRequests).toBe(1);
++  await expect(page.getByRole("button", { name: "Highlight", exact: true })).toBeVisible();
++  await page.keyboard.press("Escape");
++  await expect(meaning).toHaveCount(0);
++});
++
+ async function withinPage(root: Locator, locator: number): Promise<number> {
+   return root.evaluate((element, pageNumber) => {
+     const page = element.querySelector<HTMLElement>(

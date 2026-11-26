@@ -6410,5 +6410,14 @@
   "Reset learning text": "Reset learning text",
   "language.portuguese": "Portuguese",
   "language.japanese": "Japanese",
-  "language.turkish": "Türkçe"
+  "language.turkish": "Türkçe",
+  "Hover to look up English words": "Hover to look up English words",
+  "Model translation for selections": "Model translation for selections",
+  "Sends the selection and a short excerpt to your configured model.": "Sends the selection and a short excerpt to your configured model.",
+  "Enable model translation for this reading session": "Enable model translation for this reading session",
+  "No offline meaning": "No offline meaning",
+  "Select a shorter passage (up to 480 characters).": "Select a shorter passage (up to 480 characters).",
+  "Translation unavailable. Try selecting again.": "Translation unavailable. Try selecting again.",
+  "Translating…": "Translating…",
+  "Looking up…": "Looking up…"
 }

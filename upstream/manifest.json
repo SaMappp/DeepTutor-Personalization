@@ -103,6 +103,13 @@
           "license": "Apache-2.0"
         },
         {
+          "path": "deeptutor/api/routers/reading_extensions.py",
+          "source": "overrides/desktop/deeptutor/api/routers/reading_extensions.py",
+          "base_sha256": "2ec54e7b72e1c3cb6c18036d03936ac344c2b354948797493eb55c2be7e68515",
+          "sha256": "38f8d4c25ab7787da7d7723d4015be7db227b1a59fd680d6be855fc91887faa5",
+          "license": "Apache-2.0"
+        },
+        {
           "path": "deeptutor/capabilities/explore_context/capability.py",
           "source": "overrides/desktop/deeptutor/capabilities/explore_context/capability.py",
           "base_sha256": "23781cc5dfef76b395f876fa763e4e0d3d8acdea808fddc20c2b7a6c06be3553",
@@ -187,6 +194,13 @@
           "license": "Apache-2.0"
         },
         {
+          "path": "deeptutor/reading/translation.py",
+          "source": "overrides/desktop/deeptutor/reading/translation.py",
+          "base_sha256": "dee9cf0671c5e743499cf31fc5d980946347ae5a19a912164f6cde483779d098",
+          "sha256": "67a6db15f24c218b3503f6fd7f5b4874f39b930c7f600364678b96f438c3fc72",
+          "license": "Apache-2.0"
+        },
+        {
           "path": "deeptutor/services/model_selection/llm.py",
           "source": "overrides/desktop/deeptutor/services/model_selection/llm.py",
           "base_sha256": "631d9f80acbd59ca2579d70338a35f5224e4e54406baee5b2b3967fb8da11c2d",
@@ -213,6 +227,13 @@
       "patch": "patches/frontend-v1.7.1.patch",
       "files": [
         {
+          "path": ".gitignore",
+          "source": "overrides/frontend/.gitignore",
+          "base_sha256": "9ef2438d95db2cf35fb07c4b2a33133e36fbfb8fefff853a1692488c9e09a2bb",
+          "sha256": "4c4d5ded4bccb1196179a0b0eca363647d06193518a0869bc504cc89fb251dbe",
+          "license": "Apache-2.0"
+        },
+        {
           "path": "web/components/chat/home/ChatComposer.tsx",
           "source": "overrides/frontend/web/components/chat/home/ChatComposer.tsx",
           "base_sha256": "c382acdf3789cbb8df61dbc382107e8f8887c4d60a97437772791e8fc5a3039e",
@@ -238,6 +259,34 @@
           "source": "overrides/frontend/web/components/layout/LocationCrumbs.tsx",
           "base_sha256": "3c0abb5f55bb2a0a307f2611e8f1b889af3e50f0e552f174206df1cd807d2580",
           "sha256": "640f2e0216fb8863a998023197fd196681369fce35dcb373023ac0142dca358b",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/components/reading/AnnotationPopover.tsx",
+          "source": "overrides/frontend/web/components/reading/AnnotationPopover.tsx",
+          "base_sha256": "c3fdd47069deac52bb5cb3b24962ada7082d993e5561630eff33ce1a1aa67f24",
+          "sha256": "557a5373d0ae732a936f3b24877c556148a7220e0d7bc89f484fe27a6a1e0ff6",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/components/reading/PdfDocumentView.tsx",
+          "source": "overrides/frontend/web/components/reading/PdfDocumentView.tsx",
+          "base_sha256": "287a8d16dfc3f1182c554beca3b792636d857a107bfeebf2e22c29f7f6fdbdfa",
+          "sha256": "14e9a453b671ca5b79bb7a6dc4cbdb9177822953ee49b4d8d073ae4a2a042991",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/components/reading/ReaderPane.tsx",
+          "source": "overrides/frontend/web/components/reading/ReaderPane.tsx",
+          "base_sha256": "fc9d1987b013c10379b263b61ed151f61b9fa3810afccd2328933616bc7ba82f",
+          "sha256": "ae90f2a1cc1f9d479be261fafd780b820e6c636be9ad63325b3fb5398547953b",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/components/reading/ReadingLookup.tsx",
+          "source": "overrides/frontend/web/components/reading/ReadingLookup.tsx",
+          "base_sha256": null,
+          "sha256": "89b41f60659ed8651540cbc97b4039711e0362d14c65a14ebf75af2e99fb8d77",
           "license": "Apache-2.0"
         },
         {
@@ -269,6 +318,20 @@
           "license": "Apache-2.0"
         },
         {
+          "path": "web/contracts/generated/api.ts",
+          "source": "overrides/frontend/web/contracts/generated/api.ts",
+          "base_sha256": "ec9e98cc4e6d7b3efac5d0d45a096018b9ba33bc70a83b5a0379192b858bd83a",
+          "sha256": "22d5f8b8d89d22128415c6ac4c543f7c62f08d5c35390c03f5b21a9084b6d1e6",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/contracts/schema/openapi.json",
+          "source": "overrides/frontend/web/contracts/schema/openapi.json",
+          "base_sha256": "e4ecc0e05ff6ab17f6434ad72e59c328c85d2ed0a6bab9180a7b245ef286e70f",
+          "sha256": "41c7b03370be6dfd1302c67765a7ee943423769ed29ad49ec2b1f939c177e460",
+          "license": "Apache-2.0"
+        },
+        {
           "path": "web/lib/chat-reasoning.ts",
           "source": "overrides/frontend/web/lib/chat-reasoning.ts",
           "base_sha256": null,
@@ -283,6 +346,13 @@
           "license": "Apache-2.0"
         },
         {
+          "path": "web/lib/reading-lookup.ts",
+          "source": "overrides/frontend/web/lib/reading-lookup.ts",
+          "base_sha256": null,
+          "sha256": "ecd9a3e218e2a28add6faa36a778800d5393b896fce59e89ec2c1ab439c7f30f",
+          "license": "Apache-2.0"
+        },
+        {
           "path": "web/lib/reading-workspace-api.ts",
           "source": "overrides/frontend/web/lib/reading-workspace-api.ts",
           "base_sha256": "31724a138789c116ed9825c281bf69e542252f4f145d85e396d10ccbc72e343f",
@@ -293,14 +363,21 @@
           "path": "web/locales/en/app.json",
           "source": "overrides/frontend/web/locales/en/app.json",
           "base_sha256": "00b2f36fc89e34dcbd5a5affd1ca717f0e8cbb74c614084f9e6ae7016b10511d",
-          "sha256": "37760d03d0cb7383399e89654f052b60783515eeac77d385dd02ae3f5eec0304",
+          "sha256": "8dbd0b7045ed252fc4ca5bdbbb3cd1fc3833e491efb9247cbf33254cafc6cea2",
           "license": "Apache-2.0"
         },
         {
           "path": "web/locales/zh/app.json",
           "source": "overrides/frontend/web/locales/zh/app.json",
           "base_sha256": "8e83a9223d0106e1722fd0db088125ee40ecf29dccec68755837f6e99142fcf2",
-          "sha256": "8b55ab5b16b391b60bd80e8e6d7028bd45257f85b2f78a91dda4591823785468",
+          "sha256": "474b168713f6a4344cb20960dcdc3efd343212064cea9210f80314adb690b33d",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/scripts/prepare-reading-dictionary.py",
+          "source": "overrides/frontend/web/scripts/prepare-reading-dictionary.py",
+          "base_sha256": null,
+          "sha256": "847e9fb7072d31118be1ac94e8a1a07db991467229e6a5b8c217caca06454ac7",
           "license": "Apache-2.0"
         },
         {
@@ -308,6 +385,13 @@
           "source": "overrides/frontend/web/tests/chat-reasoning-selector.spec.tsx",
           "base_sha256": null,
           "sha256": "ffb35b4d0dd0cc6d7bf08185dec97c276e8a1b87a1276c990f45ef226062ec2a",
+          "license": "Apache-2.0"
+        },
+        {
+          "path": "web/tests/e2e/pdf-reading-resize.audit.ts",
+          "source": "overrides/frontend/web/tests/e2e/pdf-reading-resize.audit.ts",
+          "base_sha256": "e43c8dedebc4341dd722c87cc76c252caf3eb235b3fa94002115cdae01a9dae5",
+          "sha256": "d489d83fa2d3808677900d3864da9886edaa2a9d460462f1f4ea80ede63b764c",
           "license": "Apache-2.0"
         }
       ]

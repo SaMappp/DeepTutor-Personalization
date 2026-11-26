@@ -127,6 +127,85 @@ diff --git a/deeptutor/api/routers/reading.py b/deeptutor/api/routers/reading.py
          content_disposition_type="inline",
      )
  
+diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers/reading_extensions.py
+--- a/deeptutor/api/routers/reading_extensions.py
++++ b/deeptutor/api/routers/reading_extensions.py
+@@ -1,3 +1,5 @@
++# SPDX-License-Identifier: Apache-2.0
++# Modified by SaMappp for inline reading lookup; see NOTICE.
+ """Authenticated transport for schema-driven Immersive Reading extensions."""
+ 
+ from __future__ import annotations
+@@ -17,7 +19,7 @@
+     allowed_reading_extensions,
+     assert_learning_material,
+ )
+-from deeptutor.reading import ReadingStore
++from deeptutor.reading import ReadingError, ReadingStore
+ from deeptutor.reading.extensions import (
+     ReadingContext,
+     ReadingExtensionResult,
+@@ -55,6 +57,17 @@
+     locator: int = Field(ge=1)
+     selection: str = Field(default="", max_length=10_000)
+     locale: str = Field(default="en", max_length=32)
++
++
++class QuickTranslationPayload(BaseModel):
++    locator: int = Field(ge=1)
++    selection: str = Field(min_length=1, max_length=480)
++    context: str = Field(default="", max_length=720)
++
++
++class QuickTranslationResult(BaseModel):
++    translation: str
++    note: str
+ 
+ 
+ class ReadAloudAudioPayload(BaseModel):
+@@ -146,6 +159,42 @@
+         for extension in get_reading_extension_registry().all()
+         if allowed is None or extension.manifest.id in allowed
+     ]
++
++
++@router.post("/materials/{material_id}/quick-translation")
++async def quick_translate(
++    material_id: str, payload: QuickTranslationPayload
++) -> QuickTranslationResult:
++    """Translate a short PDF selection without creating a conversation turn."""
++    from deeptutor.reading.translation import quick_translate_to_chinese
++
++    try:
++        assert_learning_material(material_id)
++    except PermissionError as exc:
++        raise HTTPException(status_code=403, detail=str(exc)) from exc
++    allowed = allowed_reading_extensions()
++    if allowed is not None and "translation" not in allowed:
++        raise HTTPException(status_code=403, detail="Reading translation is not allowed.")
++    try:
++        page_text = await asyncio.to_thread(ReadingStore().unit_text, material_id, payload.locator)
++    except (ReadingError, ValueError, OSError) as exc:
++        raise HTTPException(status_code=400, detail="The selected page is unavailable.") from exc
++    page_text = _normal(page_text)
++    selection = _verified_selection(payload.selection, page_text)
++    if not selection or len(selection) > 480 or not re.search(r"[A-Za-z]{2,}", selection):
++        raise HTTPException(status_code=400, detail="Select English text from a single page.")
++    anchor = _verified_selection(payload.context, page_text)
++    if selection not in anchor or len(anchor) > len(selection) + 200:
++        anchor = selection
++    try:
++        result = await asyncio.wait_for(
++            quick_translate_to_chinese(selection, page_text, anchor), timeout=25,
++        )
++    except TimeoutError as exc:
++        raise HTTPException(status_code=504, detail="Reading translation timed out.") from exc
++    except (LLMError, ValueError) as exc:
++        raise HTTPException(status_code=503, detail="Reading translation is unavailable.") from exc
++    return QuickTranslationResult(translation=result.translation, note=result.note)
+ 
+ 
+ @router.post("/materials/{material_id}/read-aloud")
 diff --git a/deeptutor/capabilities/explore_context/capability.py b/deeptutor/capabilities/explore_context/capability.py
 --- a/deeptutor/capabilities/explore_context/capability.py
 +++ b/deeptutor/capabilities/explore_context/capability.py
@@ -1499,6 +1578,53 @@ diff --git a/deeptutor/reading/store.py b/deeptutor/reading/store.py
  
      def read_units(
          self,
+diff --git a/deeptutor/reading/translation.py b/deeptutor/reading/translation.py
+--- a/deeptutor/reading/translation.py
++++ b/deeptutor/reading/translation.py
+@@ -1,12 +1,17 @@
++# SPDX-License-Identifier: Apache-2.0
++# Modified by SaMappp for inline reading lookup; see NOTICE.
+ """Source-grounded translation help for Immersive Reading."""
+ 
+ from __future__ import annotations
++
++import json
+ 
+ from typing import Any, Literal
+ 
+ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+ 
+ from deeptutor.reading._grounding import grounded_prompt as _prompt
++from deeptutor.reading._grounding import grounding_context
+ from deeptutor.reading.extensions import (
+     ReadingAction,
+     ReadingContext,
+@@ -130,4 +135,25 @@
+         )
+ 
+ 
++async def quick_translate_to_chinese(selection: str, page_text: str, anchor: str) -> _Translation:
++    """Translate the verified passage with at most 320 surrounding characters."""
++    from deeptutor.services.model_selection.tasks import TaskKind, task_llm_scope
++
++    context = grounding_context(page_text, anchor, max_chars=len(selection) + 320)
++    with task_llm_scope(TaskKind.READING_TRANSLATION):
++        raw = await complete(
++            prompt=json.dumps({"selection": selection, "surrounding_context": context}, ensure_ascii=False),
++            system_prompt=(
++                _SYSTEM_ZH
++                + "\n只给最符合此处语境的一个中文释义或译文。"
++                "保留公式和代码标识符。只有易混术语需要一句简短译注。"
++            ),
++            temperature=0.1,
++            max_tokens=1_500,
++            max_retries=0,
++            response_format={"type": "json_object"},
++        )
++    return _translation(raw, "zh")
++
++
+ __all__ = ["TranslationExtension"]
 diff --git a/deeptutor/services/model_selection/llm.py b/deeptutor/services/model_selection/llm.py
 --- a/deeptutor/services/model_selection/llm.py
 +++ b/deeptutor/services/model_selection/llm.py

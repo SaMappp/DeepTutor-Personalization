@@ -2,6 +2,13 @@
 
 以官方 v1.7.1 commit `f7aed0744c36c5afef16a4261c31ebee1208cac2` 为唯一基线。基线字节哈希与导出源码哈希见 `upstream/manifest.json`。CLI 与桌面后端为替代目标；前端和桌面壳是另外的组件。
 
+## 沉浸式阅读划词释义
+
+- PDF 文字层接入悬停查词。同一阅读器承载经 PDF 转换的 PPT/PPTX。悬停开关在文档栏。
+- 选区菜单显示本地释义和翻译结果。线性代数、微积分、Python 术语按课件附近文字和标题判断。普通词条由可选 ECDICT 本机构建生成。
+- 桌面后端的 `reading_extensions.py` 验证资料权限和选文，`translation.py` 调用阅读翻译任务模型。只有用户在当次阅读开启才使用模型，发送选文及至多 320 个上下文字符。
+- 复现及操作见 [划词释义](READING_LOOKUP.md)。
+
 ## 沉浸式阅读导入 PowerPoint
 
 - 两套后端的 `services/office_preview.py` 调用 LibreOffice 的 Impress 过滤器导出分页 PDF。
