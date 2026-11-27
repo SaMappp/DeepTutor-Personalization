@@ -6,6 +6,7 @@ import { useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { apiFetch, apiUrl } from "@/shared/api/client";
+import type { LLMSelection } from "@/features/chat/model/protocol";
 import {
   courseMeaning,
   localDictionaryMeaning,
@@ -152,19 +153,19 @@ function HoverMeaning({ word, title }: { word: HoverWord; title: string }) {
 }
 
 export function SelectionMeaning({
-  materialId, selection, title, useModel, enableModel,
+  materialId, selection, title, useModel, modelSelection, enableModel,
 }: {
   materialId: string;
   selection: LookupText;
   title: string;
   useModel: boolean;
+  modelSelection: LLMSelection | null;
   enableModel: () => void;
 }) {
   const { t } = useTranslation();
   const course = courseMeaning(selection.text, selection.context, title);
   const courseTranslation = course?.translation;
   const [offline, setOffline] = useState<LookupMeaning | null>();
-  const [online, setOnline] = useState<LookupMeaning | null>();
   const tooLong = selection.text.length > QUICK_TRANSLATION_LIMIT;
 
   useEffect(() => {
@@ -177,8 +178,67 @@ export function SelectionMeaning({
   }, [courseTranslation, selection.text, tooLong]);
 
   const modelNeeded = !tooLong && !course && offline !== undefined && (!offline || offline.ambiguous);
+  const local = course ?? offline;
+  const showModel = useModel && modelNeeded;
+  let status: string | undefined;
+  if (tooLong) status = t("Select a shorter passage (up to 480 characters).");
+  else if (!local && offline === undefined) status = t("Looking up…");
+  else if (!local && !showModel) status = t("No offline meaning");
+
+  const disclosure = t("Sends the selection and a short excerpt to the reading companion model.");
+  return (
+    <div data-reading-selection-meaning className="mb-1.5 w-72 max-w-full border-b border-[var(--border)] px-2 pb-1.5 pt-1">
+      <p lang="en" className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]">
+        {selection.text}
+      </p>
+      <div className="mt-0.5 max-h-32 space-y-1.5 overflow-auto">
+        <div role="status" data-reading-local-meaning>
+          {local && (
+            <>
+              <p className="text-[10px] font-medium text-[var(--muted-foreground)]">{t("Dictionary meaning")}</p>
+              <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{local.translation}</p>
+            </>
+          )}
+          {status && <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">{status}</p>}
+        </div>
+        {showModel && (
+          <ModelMeaning
+            key={JSON.stringify(modelSelection)}
+            materialId={materialId}
+            selection={selection}
+            modelSelection={modelSelection}
+            afterLocalMeaning={Boolean(local)}
+          />
+        )}
+      </div>
+      {!useModel && modelNeeded && (
+        <>
+          <button
+            type="button"
+            onClick={enableModel}
+            aria-describedby="reading-model-disclosure"
+            className="mt-1 rounded text-[11px] font-medium text-[var(--primary)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
+          >
+            {t("Enable model translation for this reading session")}
+          </button>
+          <p id="reading-model-disclosure" className="mt-0.5 text-[10px] leading-snug text-[var(--muted-foreground)]">
+            {disclosure}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ModelMeaning({ materialId, selection, modelSelection, afterLocalMeaning }: {
+  materialId: string;
+  selection: LookupText;
+  modelSelection: LLMSelection | null;
+  afterLocalMeaning: boolean;
+}) {
+  const { t } = useTranslation();
+  const [online, setOnline] = useState<LookupMeaning | null>();
   useEffect(() => {
-    if (!useModel || !modelNeeded) return;
     const controller = new AbortController();
     const { text, locator, context } = selection;
     const translate = async () => {
@@ -188,7 +248,7 @@ export function SelectionMeaning({
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ locator, selection: text, context }),
+            body: JSON.stringify({ locator, selection: text, context, llm_selection: modelSelection }),
             signal: controller.signal,
           },
         );
@@ -207,40 +267,19 @@ export function SelectionMeaning({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [materialId, modelNeeded, selection, useModel]);
-
-  const result = (useModel ? online : undefined) ?? course ?? offline;
-  let status: string | undefined;
-  if (tooLong) status = t("Select a shorter passage (up to 480 characters).");
-  else if (useModel && modelNeeded && online === undefined) status = t("Translating…");
-  else if (useModel && modelNeeded && online === null) status = t("Translation unavailable. Try selecting again.");
-  else if (!result && offline === null) status = t("No offline meaning");
-  else if (!result) status = t("Looking up…");
+  }, [materialId, modelSelection, selection]);
 
   return (
-    <div data-reading-selection-meaning className="mb-1.5 w-72 max-w-full border-b border-[var(--border)] px-2 pb-1.5 pt-1">
-      <p lang="en" className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]">
-        {selection.text}
-      </p>
-      <div role="status" className="mt-0.5 max-h-32 overflow-auto">
-        {result && <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{result.translation}</p>}
-        {result?.note && <p lang="zh-Hans" className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">{result.note}</p>}
-        {status && <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">{status}</p>}
-      </div>
-      {!useModel && modelNeeded && (
-        <button
-          type="button"
-          onClick={enableModel}
-          title={t("Sends the selection and a short excerpt to your configured model.")}
-          aria-describedby="reading-model-disclosure"
-          className="mt-1 rounded text-[11px] font-medium text-[var(--primary)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
-        >
-          {t("Enable model translation for this reading session")}
-        </button>
-      )}
-      {!useModel && modelNeeded && (
-        <p id="reading-model-disclosure" className="mt-0.5 text-[10px] leading-snug text-[var(--muted-foreground)]">
-          {t("Sends the selection and a short excerpt to your configured model.")}
+    <div role="status" data-reading-model-meaning className={afterLocalMeaning ? "border-t border-[var(--border)] pt-1.5" : undefined}>
+      <p className="text-[10px] font-medium text-[var(--muted-foreground)]">{t("Model translation")}</p>
+      {online ? (
+        <>
+          <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{online.translation}</p>
+          {online.note && <p lang="zh-Hans" className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">{online.note}</p>}
+        </>
+      ) : (
+        <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">
+          {online === undefined ? t("Translating…") : t("Translation unavailable. Try selecting again.")}
         </p>
       )}
     </div>

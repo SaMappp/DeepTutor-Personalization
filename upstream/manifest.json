@@ -106,7 +106,7 @@
           "path": "deeptutor/api/routers/reading_extensions.py",
           "source": "overrides/desktop/deeptutor/api/routers/reading_extensions.py",
           "base_sha256": "2ec54e7b72e1c3cb6c18036d03936ac344c2b354948797493eb55c2be7e68515",
-          "sha256": "38f8d4c25ab7787da7d7723d4015be7db227b1a59fd680d6be855fc91887faa5",
+          "sha256": "0a2f08320d7bf8655763b0e2b4963381a91b5920ee47789939f154f0ec39aa40",
           "license": "Apache-2.0"
         },
         {
@@ -197,7 +197,7 @@
           "path": "deeptutor/reading/translation.py",
           "source": "overrides/desktop/deeptutor/reading/translation.py",
           "base_sha256": "dee9cf0671c5e743499cf31fc5d980946347ae5a19a912164f6cde483779d098",
-          "sha256": "67a6db15f24c218b3503f6fd7f5b4874f39b930c7f600364678b96f438c3fc72",
+          "sha256": "a400c5c4f95ceedef3d309f3421ab515de7978a9504d9577111a33e9e724177f",
           "license": "Apache-2.0"
         },
         {
@@ -279,14 +279,14 @@
           "path": "web/components/reading/ReaderPane.tsx",
           "source": "overrides/frontend/web/components/reading/ReaderPane.tsx",
           "base_sha256": "fc9d1987b013c10379b263b61ed151f61b9fa3810afccd2328933616bc7ba82f",
-          "sha256": "ae90f2a1cc1f9d479be261fafd780b820e6c636be9ad63325b3fb5398547953b",
+          "sha256": "28624d0a89e462b357124e848687e736e5e00fd242663bfa1e34fdc76fce5ca3",
           "license": "Apache-2.0"
         },
         {
           "path": "web/components/reading/ReadingLookup.tsx",
           "source": "overrides/frontend/web/components/reading/ReadingLookup.tsx",
           "base_sha256": null,
-          "sha256": "89b41f60659ed8651540cbc97b4039711e0362d14c65a14ebf75af2e99fb8d77",
+          "sha256": "4f938478e9f28aa269230016703344aa12b33b7c8393bbe841891590b738ab94",
           "license": "Apache-2.0"
         },
         {
@@ -314,21 +314,21 @@
           "path": "web/components/reading/workspace/ReadingWorkspace.tsx",
           "source": "overrides/frontend/web/components/reading/workspace/ReadingWorkspace.tsx",
           "base_sha256": "3918a31a5da131432459e37b239971bcf3e96ec37649a4d8a74b784ec0ba9ab9",
-          "sha256": "6c235be34e9a286b91cf736f97f90dcee4840202d4f675eb675e50303b6b24c7",
+          "sha256": "fd0e19f3d024983442256e311addff97624cc067c82eda3b681416cee94e3a1e",
           "license": "Apache-2.0"
         },
         {
           "path": "web/contracts/generated/api.ts",
           "source": "overrides/frontend/web/contracts/generated/api.ts",
           "base_sha256": "ec9e98cc4e6d7b3efac5d0d45a096018b9ba33bc70a83b5a0379192b858bd83a",
-          "sha256": "22d5f8b8d89d22128415c6ac4c543f7c62f08d5c35390c03f5b21a9084b6d1e6",
+          "sha256": "0098142e887fe13940614d1ba6f6623b483fb87f3291013d750c424543f3646e",
           "license": "Apache-2.0"
         },
         {
           "path": "web/contracts/schema/openapi.json",
           "source": "overrides/frontend/web/contracts/schema/openapi.json",
           "base_sha256": "e4ecc0e05ff6ab17f6434ad72e59c328c85d2ed0a6bab9180a7b245ef286e70f",
-          "sha256": "41c7b03370be6dfd1302c67765a7ee943423769ed29ad49ec2b1f939c177e460",
+          "sha256": "3062eaccf2166c93e6f5a05438c2467d3ebb349cf99d4da2c22f7424f08148bc",
           "license": "Apache-2.0"
         },
         {
@@ -363,14 +363,14 @@
           "path": "web/locales/en/app.json",
           "source": "overrides/frontend/web/locales/en/app.json",
           "base_sha256": "00b2f36fc89e34dcbd5a5affd1ca717f0e8cbb74c614084f9e6ae7016b10511d",
-          "sha256": "8dbd0b7045ed252fc4ca5bdbbb3cd1fc3833e491efb9247cbf33254cafc6cea2",
+          "sha256": "a355a9721f586f9f65b4ae7ccea49e7798fb3df24a2e43bb143d7c2f0c218e3c",
           "license": "Apache-2.0"
         },
         {
           "path": "web/locales/zh/app.json",
           "source": "overrides/frontend/web/locales/zh/app.json",
           "base_sha256": "8e83a9223d0106e1722fd0db088125ee40ecf29dccec68755837f6e99142fcf2",
-          "sha256": "474b168713f6a4344cb20960dcdc3efd343212064cea9210f80314adb690b33d",
+          "sha256": "f32115fb04bc03fe76b7b4d931069d0f941f88227eb2f8835e032db0b711c9a5",
           "license": "Apache-2.0"
         },
         {
@@ -391,7 +391,7 @@
           "path": "web/tests/e2e/pdf-reading-resize.audit.ts",
           "source": "overrides/frontend/web/tests/e2e/pdf-reading-resize.audit.ts",
           "base_sha256": "e43c8dedebc4341dd722c87cc76c252caf3eb235b3fa94002115cdae01a9dae5",
-          "sha256": "d489d83fa2d3808677900d3864da9886edaa2a9d460462f1f4ea80ede63b764c",
+          "sha256": "39a56f5bb6a4b4466209446e74ff1483d069b2271bc0bb9cc3393bb1530e4cbd",
           "license": "Apache-2.0"
         }
       ]

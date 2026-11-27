@@ -20,6 +20,8 @@ retention and compatible legacy upgrades using a separate LibreOffice installati
 Inline reading lookup adds a local course glossary and a short-context translation
 action. Optional local dictionary assets are built from ECDICT (MIT) and keep its
 original license and source notice. The generated dictionary is not archived here.
+The reading lookup now follows the reading companion model and displays online
+translations alongside any existing dictionary meaning.
 Modified upstream files have prominent comments; patches and manifest identify every changed path.
 New independent PDF/OCR and learning-support tools use AGPL-3.0-or-later as identified by headers.
 This is not an official DeepTutor release or endorsement, and grants no trademark rights.

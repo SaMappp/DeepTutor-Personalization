@@ -9641,6 +9641,40 @@
         "title": "QuestionBankStats",
         "type": "object"
       },
+      "QuickTranslationModel": {
+        "properties": {
+          "model_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Model Id",
+            "type": "string"
+          },
+          "profile_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Profile Id",
+            "type": "string"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          }
+        },
+        "required": [
+          "profile_id",
+          "model_id"
+        ],
+        "title": "QuickTranslationModel",
+        "type": "object"
+      },
       "QuickTranslationPayload": {
         "properties": {
           "context": {
@@ -9648,6 +9682,16 @@
             "maxLength": 720,
             "title": "Context",
             "type": "string"
+          },
+          "llm_selection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuickTranslationModel"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "locator": {
             "minimum": 1.0,

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, patch, sentinel
 
 from fastapi import HTTPException
 
@@ -28,6 +28,48 @@ router = load_overlay(overlay, "deeptutor.api.routers.reading_extensions")
 
 
 class QuickTranslationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_uses_the_authorized_companion_model_for_the_request(self):
+        from deeptutor.multi_user import model_access
+        from deeptutor.services.model_selection import runtime
+
+        requested = {"profile_id": "alternate-profile", "model_id": "alternate-model"}
+        model = AsyncMock(return_value='{"translation":"秩","target_language":"zh"}')
+        with (
+            patch.object(router, "assert_learning_material"),
+            patch.object(router, "allowed_reading_extensions", return_value=None),
+            patch.object(router, "ReadingStore") as store,
+            patch.object(model_access, "apply_allowed_llm_selection") as authorize,
+            patch.object(runtime, "activate_llm_selection", return_value=(None, sentinel.token)) as activate,
+            patch.object(runtime, "reset_llm_selection") as reset,
+            patch.object(translation, "complete", model),
+        ):
+            store.return_value.unit_text.return_value = "The rank was given."
+            await router.quick_translate(
+                "material", router.QuickTranslationPayload(locator=1, selection="rank", llm_selection=requested),
+            )
+        authorize.assert_called_once_with(requested)
+        self.assertEqual(activate.call_args.args[0].to_dict(), requested)
+        model.assert_awaited_once()
+        reset.assert_called_once_with(sentinel.token)
+
+    async def test_rejects_an_unassigned_explicit_model(self):
+        from deeptutor.multi_user import model_access
+
+        with (
+            patch.object(router, "assert_learning_material"),
+            patch.object(router, "allowed_reading_extensions", return_value=None),
+            patch.object(router, "ReadingStore") as store,
+            patch.object(model_access, "apply_allowed_llm_selection", side_effect=PermissionError("Not assigned")),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                await router.quick_translate(
+                    "material", router.QuickTranslationPayload(
+                        locator=1, selection="rank", llm_selection={"profile_id": "p", "model_id": "m"},
+                    ),
+                )
+        self.assertEqual(raised.exception.status_code, 403)
+        store.assert_not_called()
+
     async def test_model_receives_only_verified_selection_and_nearby_text(self):
         model = AsyncMock(return_value=json.dumps({
             "translation": "秩", "note": "在线性代数中使用。", "target_language": "zh",

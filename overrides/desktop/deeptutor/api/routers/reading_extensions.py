@@ -59,10 +59,17 @@ class ActionPayload(BaseModel):
     locale: str = Field(default="en", max_length=32)
 
 
+class QuickTranslationModel(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=128)
+    model_id: str = Field(min_length=1, max_length=128)
+    reasoning_effort: str | None = Field(default=None, max_length=16)
+
+
 class QuickTranslationPayload(BaseModel):
     locator: int = Field(ge=1)
     selection: str = Field(min_length=1, max_length=480)
     context: str = Field(default="", max_length=720)
+    llm_selection: QuickTranslationModel | None = None
 
 
 class QuickTranslationResult(BaseModel):
@@ -166,7 +173,10 @@ async def quick_translate(
     material_id: str, payload: QuickTranslationPayload
 ) -> QuickTranslationResult:
     """Translate a short PDF selection without creating a conversation turn."""
+    from deeptutor.multi_user.context import get_current_user
+    from deeptutor.multi_user.model_access import apply_allowed_llm_selection, redacted_model_access
     from deeptutor.reading.translation import quick_translate_to_chinese
+    from deeptutor.services.model_selection.llm import LLMSelection
 
     try:
         assert_learning_material(material_id)
@@ -175,6 +185,28 @@ async def quick_translate(
     allowed = allowed_reading_extensions()
     if allowed is not None and "translation" not in allowed:
         raise HTTPException(status_code=403, detail="Reading translation is not allowed.")
+    try:
+        selected_model = LLMSelection.from_payload(
+            payload.llm_selection.model_dump() if payload.llm_selection is not None else None
+        )
+        if payload.llm_selection is not None and selected_model is None:
+            raise ValueError("The companion model selection needs a profile and a model.")
+        if selected_model is not None:
+            apply_allowed_llm_selection(selected_model.to_dict())
+        else:
+            current_user = get_current_user()
+            if not current_user.is_admin:
+                assigned = next(
+                    (row for row in redacted_model_access(current_user.id).get("llm", []) if row.get("available")),
+                    None,
+                )
+                if assigned is None:
+                    raise PermissionError("No LLM model is assigned to your account.")
+                selected_model = LLMSelection(profile_id=assigned["profile_id"], model_id=assigned["model_id"])
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         page_text = await asyncio.to_thread(ReadingStore().unit_text, material_id, payload.locator)
     except (ReadingError, ValueError, OSError) as exc:
@@ -188,7 +220,7 @@ async def quick_translate(
         anchor = selection
     try:
         result = await asyncio.wait_for(
-            quick_translate_to_chinese(selection, page_text, anchor), timeout=25,
+            quick_translate_to_chinese(selection, page_text, anchor, selected_model), timeout=25,
         )
     except TimeoutError as exc:
         raise HTTPException(status_code=504, detail="Reading translation timed out.") from exc

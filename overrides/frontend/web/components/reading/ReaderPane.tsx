@@ -33,6 +33,7 @@ import {
   type ReaderActionPayload,
 } from "@/lib/reading-reader-action";
 import { scopedUrl } from "@/lib/workspace-scope";
+import type { LLMSelection } from "@/features/chat/model/protocol";
 import { citationTargetFromHref, readingPassageHref } from "@/lib/reading-citations";
 import {
   fetchExport,
@@ -138,6 +139,7 @@ export interface ReaderPaneProps {
    */
   bookmarks?: ReadingBookmark[];
   onToggleBookmark?: (locator: number, label?: string) => void;
+  lookupModelSelection?: LLMSelection | null;
   /**
    * Where in the material the reader now is.
    *
@@ -192,6 +194,7 @@ export function ReaderPane({
   headingJump = null,
   bookmarks = [],
   onToggleBookmark,
+  lookupModelSelection = null,
   onLocatorChange,
   ownAnnotationList = true,
   headSlot = null,
@@ -981,16 +984,6 @@ export function ReaderPane({
       active: autoJump,
       onSelect: toggleAutoJump,
     });
-    if (canLookup) {
-      items.push({
-        key: "lookup-model",
-        icon: Languages,
-        label: t("Model translation for selections"),
-        hint: t("Sends the selection and a short excerpt to your configured model."),
-        active: lookupModel,
-        onSelect: toggleLookupModel,
-      });
-    }
     if (ownAnnotationList) {
       items.push({
         key: "annotations",
@@ -1011,11 +1004,9 @@ export function ReaderPane({
     return items;
   }, [
     autoJump,
-    canLookup,
     exporting,
     hasHistory,
     locationHistory,
-    lookupModel,
     material,
     ownAnnotationList,
     runExport,
@@ -1023,7 +1014,6 @@ export function ReaderPane({
     stepHistory,
     t,
     toggleAutoJump,
-    toggleLookupModel,
   ]);
   const menuHosted = useWorkspaceMenuSection("material", menuItems);
 
@@ -1109,13 +1099,22 @@ export function ReaderPane({
               )}
             </span>
             {canLookup && (
-              <HeaderButton
-                icon={MousePointer2}
-                label={t("Hover to look up English words")}
-                active={hoverLookup}
-                onClick={toggleHoverLookup}
-                className="hidden md:inline-flex"
-              />
+              <>
+                <HeaderButton
+                  icon={MousePointer2}
+                  label={t("Hover to look up English words")}
+                  active={hoverLookup}
+                  onClick={toggleHoverLookup}
+                  className="hidden md:inline-flex"
+                />
+                <HeaderButton
+                  icon={Languages}
+                  label={t("Model translation for selections")}
+                  active={lookupModel}
+                  onClick={toggleLookupModel}
+                  hint={t("Sends the selection and a short excerpt to the reading companion model.")}
+                />
+              </>
             )}
             {onToggleBookmark && (
               <HeaderButton
@@ -1193,15 +1192,6 @@ export function ReaderPane({
             active={autoJump}
             onClick={toggleAutoJump}
           />
-          {canLookup && (
-            <MenuToolButton
-              icon={Languages}
-              label={t("Model translation for selections")}
-              hint={t("Sends the selection and a short excerpt to your configured model.")}
-              active={lookupModel}
-              onClick={toggleLookupModel}
-            />
-          )}
           {ownAnnotationList && (
             <MenuToolButton
               icon={showAnnotations ? PanelRightClose : PanelRightOpen}
@@ -1410,6 +1400,7 @@ export function ReaderPane({
               selection={selection.lookup}
               title={`${material.title} ${material.filename}`}
               useModel={lookupModel}
+              modelSelection={lookupModelSelection}
               enableModel={() => setLookupModel(true)}
             />
           )}
@@ -1425,6 +1416,7 @@ export function ReaderPane({
 function HeaderButton({
   icon: Icon,
   label,
+  hint,
   onClick,
   active,
   spinning,
@@ -1435,6 +1427,7 @@ function HeaderButton({
 }: {
   icon: typeof FileText;
   label: string;
+  hint?: string;
   onClick: () => void;
   active?: boolean;
   spinning?: boolean;
@@ -1444,7 +1437,7 @@ function HeaderButton({
   className?: string;
 }) {
   return (
-    <Tooltip label={label} suppressed={Boolean(menu && active)}>
+    <Tooltip label={hint ? `${label} · ${hint}` : label} suppressed={Boolean(menu && active)}>
       <button
         ref={buttonRef}
         type="button"

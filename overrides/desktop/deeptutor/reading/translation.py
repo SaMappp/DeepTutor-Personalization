@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -20,6 +20,9 @@ from deeptutor.reading.extensions import (
 )
 from deeptutor.services.llm import complete
 from deeptutor.utils.json_parser import parse_json_response
+
+if TYPE_CHECKING:
+    from deeptutor.services.model_selection.llm import LLMSelection
 
 _MAX_TRANSLATION_CHARS = 12_000
 
@@ -135,12 +138,17 @@ class TranslationExtension:
         )
 
 
-async def quick_translate_to_chinese(selection: str, page_text: str, anchor: str) -> _Translation:
+async def quick_translate_to_chinese(
+    selection: str, page_text: str, anchor: str, model_selection: LLMSelection | None
+) -> _Translation:
     """Translate the verified passage with at most 320 surrounding characters."""
-    from deeptutor.services.model_selection.tasks import TaskKind, task_llm_scope
+    from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 
     context = grounding_context(page_text, anchor, max_chars=len(selection) + 320)
-    with task_llm_scope(TaskKind.READING_TRANSLATION):
+    token = None
+    try:
+        if model_selection is not None:
+            _, token = activate_llm_selection(model_selection)
         raw = await complete(
             prompt=json.dumps({"selection": selection, "surrounding_context": context}, ensure_ascii=False),
             system_prompt=(
@@ -153,6 +161,8 @@ async def quick_translate_to_chinese(selection: str, page_text: str, anchor: str
             max_retries=0,
             response_format={"type": "json_object"},
         )
+    finally:
+        reset_llm_selection(token)
     return _translation(raw, "zh")
 
 

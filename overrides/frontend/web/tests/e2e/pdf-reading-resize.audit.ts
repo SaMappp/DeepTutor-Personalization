@@ -82,6 +82,15 @@ test.beforeEach(async ({ page }) => {
             provider: "provider",
             is_active_default: true,
           },
+          {
+            profile_id: "p",
+            model_id: "selected",
+            profile_name: "Profile",
+            model_name: "Companion model",
+            model: "companion-model",
+            provider: "provider",
+            is_active_default: false,
+          },
         ],
       });
     }
@@ -162,8 +171,9 @@ test("looks up a PDF word offline and requires opt-in before translating the sel
     translationRequests += 1;
     const payload = route.request().postDataJSON();
     expect(payload.locator).toBe(1);
-    expect(payload.selection).toBe(LOOKUP_SENTENCE);
-    await route.fulfill({ json: { translation: "矩阵的秩等于主元的个数。", note: "" } });
+    expect(payload.selection).toBe("elaborate");
+    expect(payload.llm_selection).toEqual({ profile_id: "p", model_id: "selected" });
+    await route.fulfill({ json: { translation: "这里是形容词，意为精心制作的。", note: "" } });
   });
   await page.goto(`/learning/reading/${WORKSPACE_ID}/sessions/${SESSION_ID}`);
   const line = page.locator(".textLayer span").filter({ hasText: LOOKUP_SENTENCE });
@@ -176,12 +186,15 @@ test("looks up a PDF word offline and requires opt-in before translating the sel
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   });
   const hoverSwitch = page.getByRole("button", { name: "Hover to look up English words" });
+  const modelSwitch = page.getByRole("button", { name: "Model translation for selections", exact: true });
   await expect(hoverSwitch).toHaveAttribute("aria-pressed", "false");
+  await expect(modelSwitch).toHaveAttribute("aria-pressed", "false");
   await hoverSwitch.click();
   await page.mouse.move(position.x, position.y);
   await expect(page.locator("[data-reading-hover-meaning]")).toContainText("秩");
   expect(translationRequests).toBe(0);
-  const dictionaryWord = await page.locator(".textLayer span").filter({ hasText: "elaborate example" }).evaluate((element) => {
+  const dictionaryLine = page.locator(".textLayer span").filter({ hasText: "elaborate example" });
+  const dictionaryWord = await dictionaryLine.evaluate((element) => {
     const start = element.textContent!.indexOf("elaborate");
     const range = new Range();
     range.setStart(element.firstChild!, start);
@@ -196,25 +209,45 @@ test("looks up a PDF word offline and requires opt-in before translating the sel
   await page.mouse.move(2, 2);
   await expect(page.locator("[data-reading-hover-meaning]")).toHaveCount(0);
 
-  await line.evaluate((element) => {
+  const selectWord = () => dictionaryLine.evaluate((element) => {
+    const start = element.textContent!.indexOf("elaborate");
     const range = new Range();
-    range.selectNodeContents(element);
+    range.setStart(element.firstChild!, start);
+    range.setEnd(element.firstChild!, start + "elaborate".length);
     const selection = window.getSelection()!;
     selection.removeAllRanges();
     selection.addRange(range);
     element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
   });
+  await page.getByRole("button", { name: "Select model", exact: true }).click();
+  await page.getByRole("button", { name: "Companion model | Profile", exact: true }).click();
+  await selectWord();
   const meaning = page.locator("[data-reading-selection-meaning]");
-  await expect(meaning).toContainText(LOOKUP_SENTENCE);
+  const dictionaryMeaning = meaning.locator("[data-reading-local-meaning]");
+  const modelMeaning = meaning.locator("[data-reading-model-meaning]");
+  await expect(dictionaryMeaning).toContainText("详尽的");
   const enable = meaning.getByRole("button", { name: "Enable model translation for this reading session" });
   await expect(enable).toBeVisible();
   expect(translationRequests).toBe(0);
   await enable.click();
-  await expect(meaning).toContainText("矩阵的秩等于主元的个数。");
+  await expect(modelSwitch).toHaveAttribute("aria-pressed", "true");
+  await expect(modelMeaning).toContainText("这里是形容词，意为精心制作的。");
+  await expect(dictionaryMeaning).toContainText("详尽的");
   expect(translationRequests).toBe(1);
   await expect(page.getByRole("button", { name: "Highlight", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(meaning).toHaveCount(0);
+  await modelSwitch.click();
+  await expect(modelSwitch).toHaveAttribute("aria-pressed", "false");
+  await selectWord();
+  await expect(dictionaryMeaning).toContainText("详尽的");
+  await expect(modelMeaning).toHaveCount(0);
+  expect(translationRequests).toBe(1);
+  await modelSwitch.click();
+  await expect(modelSwitch).toHaveAttribute("aria-pressed", "true");
+  await selectWord();
+  await expect(modelMeaning).toContainText("这里是形容词，意为精心制作的。");
+  expect(translationRequests).toBe(2);
 });
 
 async function withinPage(root: Locator, locator: number): Promise<number> {

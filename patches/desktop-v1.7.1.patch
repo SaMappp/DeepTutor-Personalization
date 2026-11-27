@@ -145,16 +145,23 @@ diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers
  from deeptutor.reading.extensions import (
      ReadingContext,
      ReadingExtensionResult,
-@@ -55,6 +57,17 @@
+@@ -55,6 +57,24 @@
      locator: int = Field(ge=1)
      selection: str = Field(default="", max_length=10_000)
      locale: str = Field(default="en", max_length=32)
++
++
++class QuickTranslationModel(BaseModel):
++    profile_id: str = Field(min_length=1, max_length=128)
++    model_id: str = Field(min_length=1, max_length=128)
++    reasoning_effort: str | None = Field(default=None, max_length=16)
 +
 +
 +class QuickTranslationPayload(BaseModel):
 +    locator: int = Field(ge=1)
 +    selection: str = Field(min_length=1, max_length=480)
 +    context: str = Field(default="", max_length=720)
++    llm_selection: QuickTranslationModel | None = None
 +
 +
 +class QuickTranslationResult(BaseModel):
@@ -163,7 +170,7 @@ diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers
  
  
  class ReadAloudAudioPayload(BaseModel):
-@@ -146,6 +159,42 @@
+@@ -146,6 +166,67 @@
          for extension in get_reading_extension_registry().all()
          if allowed is None or extension.manifest.id in allowed
      ]
@@ -174,7 +181,10 @@ diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers
 +    material_id: str, payload: QuickTranslationPayload
 +) -> QuickTranslationResult:
 +    """Translate a short PDF selection without creating a conversation turn."""
++    from deeptutor.multi_user.context import get_current_user
++    from deeptutor.multi_user.model_access import apply_allowed_llm_selection, redacted_model_access
 +    from deeptutor.reading.translation import quick_translate_to_chinese
++    from deeptutor.services.model_selection.llm import LLMSelection
 +
 +    try:
 +        assert_learning_material(material_id)
@@ -183,6 +193,28 @@ diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers
 +    allowed = allowed_reading_extensions()
 +    if allowed is not None and "translation" not in allowed:
 +        raise HTTPException(status_code=403, detail="Reading translation is not allowed.")
++    try:
++        selected_model = LLMSelection.from_payload(
++            payload.llm_selection.model_dump() if payload.llm_selection is not None else None
++        )
++        if payload.llm_selection is not None and selected_model is None:
++            raise ValueError("The companion model selection needs a profile and a model.")
++        if selected_model is not None:
++            apply_allowed_llm_selection(selected_model.to_dict())
++        else:
++            current_user = get_current_user()
++            if not current_user.is_admin:
++                assigned = next(
++                    (row for row in redacted_model_access(current_user.id).get("llm", []) if row.get("available")),
++                    None,
++                )
++                if assigned is None:
++                    raise PermissionError("No LLM model is assigned to your account.")
++                selected_model = LLMSelection(profile_id=assigned["profile_id"], model_id=assigned["model_id"])
++    except PermissionError as exc:
++        raise HTTPException(status_code=403, detail=str(exc)) from exc
++    except ValueError as exc:
++        raise HTTPException(status_code=422, detail=str(exc)) from exc
 +    try:
 +        page_text = await asyncio.to_thread(ReadingStore().unit_text, material_id, payload.locator)
 +    except (ReadingError, ValueError, OSError) as exc:
@@ -196,7 +228,7 @@ diff --git a/deeptutor/api/routers/reading_extensions.py b/deeptutor/api/routers
 +        anchor = selection
 +    try:
 +        result = await asyncio.wait_for(
-+            quick_translate_to_chinese(selection, page_text, anchor), timeout=25,
++            quick_translate_to_chinese(selection, page_text, anchor, selected_model), timeout=25,
 +        )
 +    except TimeoutError as exc:
 +        raise HTTPException(status_code=504, detail="Reading translation timed out.") from exc
@@ -1587,10 +1619,11 @@ diff --git a/deeptutor/reading/translation.py b/deeptutor/reading/translation.py
  """Source-grounded translation help for Immersive Reading."""
  
  from __future__ import annotations
-+
-+import json
  
- from typing import Any, Literal
+-from typing import Any, Literal
++import json
++
++from typing import TYPE_CHECKING, Any, Literal
  
  from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
  
@@ -1599,16 +1632,31 @@ diff --git a/deeptutor/reading/translation.py b/deeptutor/reading/translation.py
  from deeptutor.reading.extensions import (
      ReadingAction,
      ReadingContext,
-@@ -130,4 +135,25 @@
+@@ -15,6 +20,9 @@
+ )
+ from deeptutor.services.llm import complete
+ from deeptutor.utils.json_parser import parse_json_response
++
++if TYPE_CHECKING:
++    from deeptutor.services.model_selection.llm import LLMSelection
+ 
+ _MAX_TRANSLATION_CHARS = 12_000
+ 
+@@ -130,4 +138,32 @@
          )
  
  
-+async def quick_translate_to_chinese(selection: str, page_text: str, anchor: str) -> _Translation:
++async def quick_translate_to_chinese(
++    selection: str, page_text: str, anchor: str, model_selection: LLMSelection | None
++) -> _Translation:
 +    """Translate the verified passage with at most 320 surrounding characters."""
-+    from deeptutor.services.model_selection.tasks import TaskKind, task_llm_scope
++    from deeptutor.services.model_selection.runtime import activate_llm_selection, reset_llm_selection
 +
 +    context = grounding_context(page_text, anchor, max_chars=len(selection) + 320)
-+    with task_llm_scope(TaskKind.READING_TRANSLATION):
++    token = None
++    try:
++        if model_selection is not None:
++            _, token = activate_llm_selection(model_selection)
 +        raw = await complete(
 +            prompt=json.dumps({"selection": selection, "surrounding_context": context}, ensure_ascii=False),
 +            system_prompt=(
@@ -1621,6 +1669,8 @@ diff --git a/deeptutor/reading/translation.py b/deeptutor/reading/translation.py
 +            max_retries=0,
 +            response_format={"type": "json_object"},
 +        )
++    finally:
++        reset_llm_selection(token)
 +    return _translation(raw, "zh")
 +
 +

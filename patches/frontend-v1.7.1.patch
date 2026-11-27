@@ -491,7 +491,15 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
    PanelRightClose,
    PanelRightOpen,
    X,
-@@ -49,6 +53,7 @@
+@@ -29,6 +33,7 @@
+   type ReaderActionPayload,
+ } from "@/lib/reading-reader-action";
+ import { scopedUrl } from "@/lib/workspace-scope";
++import type { LLMSelection } from "@/features/chat/model/protocol";
+ import { citationTargetFromHref, readingPassageHref } from "@/lib/reading-citations";
+ import {
+   fetchExport,
+@@ -49,6 +54,7 @@
    type SelectionPayload,
  } from "./PdfDocumentView";
  import { ReadingExtensionBar } from "./ReadingExtensionBar";
@@ -499,7 +507,7 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
  import {
    useReadingActions,
    type ReadingActionEntry,
-@@ -88,6 +93,7 @@
+@@ -88,6 +94,7 @@
  /** Event the reader dispatches to prefill the composer from a selection. */
  export const READER_ASK_EVENT = "dt:reader-ask";
  const AUTO_JUMP_KEY = "dt.reader.autoJump";
@@ -507,7 +515,23 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
  
  function locationEntry(
    material: MaterialDetail,
-@@ -211,7 +217,14 @@
+@@ -132,6 +139,7 @@
+    */
+   bookmarks?: ReadingBookmark[];
+   onToggleBookmark?: (locator: number, label?: string) => void;
++  lookupModelSelection?: LLMSelection | null;
+   /**
+    * Where in the material the reader now is.
+    *
+@@ -186,6 +194,7 @@
+   headingJump = null,
+   bookmarks = [],
+   onToggleBookmark,
++  lookupModelSelection = null,
+   onLocatorChange,
+   ownAnnotationList = true,
+   headSlot = null,
+@@ -211,7 +220,14 @@
    const [activeAnnotationId, setActiveAnnotationId] = useState<string | null>(
      null,
    );
@@ -523,7 +547,7 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
    // Whether the annotation popover is showing, kept apart from whether there
    // IS a selection. They used to be the same flag, and the popover dismisses
    // itself on a document-level, capture-phase `pointerdown` — so pressing a
-@@ -222,16 +235,32 @@
+@@ -222,16 +238,32 @@
    // fetch, no spinner, no error: 引导我 / 翻译成英文 / 翻译成中文 / 解释词汇
    // have been unreachable by pointer since the toolbar shipped.
    const [popoverOpen, setPopoverOpen] = useState(false);
@@ -559,76 +583,32 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
      setPopoverOpen(false);
    }, []);
    const [jump, setJump] = useState<JumpRequest | null>(null);
-@@ -952,6 +981,16 @@
-       active: autoJump,
-       onSelect: toggleAutoJump,
-     });
-+    if (canLookup) {
-+      items.push({
-+        key: "lookup-model",
-+        icon: Languages,
-+        label: t("Model translation for selections"),
-+        hint: t("Sends the selection and a short excerpt to your configured model."),
-+        active: lookupModel,
-+        onSelect: toggleLookupModel,
-+      });
-+    }
-     if (ownAnnotationList) {
-       items.push({
-         key: "annotations",
-@@ -972,9 +1011,11 @@
-     return items;
-   }, [
-     autoJump,
-+    canLookup,
-     exporting,
-     hasHistory,
-     locationHistory,
-+    lookupModel,
-     material,
-     ownAnnotationList,
-     runExport,
-@@ -982,6 +1023,7 @@
-     stepHistory,
-     t,
-     toggleAutoJump,
-+    toggleLookupModel,
-   ]);
-   const menuHosted = useWorkspaceMenuSection("material", menuItems);
- 
-@@ -1066,6 +1108,15 @@
+@@ -1066,6 +1098,24 @@
                  })
                )}
              </span>
 +            {canLookup && (
-+              <HeaderButton
-+                icon={MousePointer2}
-+                label={t("Hover to look up English words")}
-+                active={hoverLookup}
-+                onClick={toggleHoverLookup}
-+                className="hidden md:inline-flex"
-+              />
++              <>
++                <HeaderButton
++                  icon={MousePointer2}
++                  label={t("Hover to look up English words")}
++                  active={hoverLookup}
++                  onClick={toggleHoverLookup}
++                  className="hidden md:inline-flex"
++                />
++                <HeaderButton
++                  icon={Languages}
++                  label={t("Model translation for selections")}
++                  active={lookupModel}
++                  onClick={toggleLookupModel}
++                  hint={t("Sends the selection and a short excerpt to the reading companion model.")}
++                />
++              </>
 +            )}
              {onToggleBookmark && (
                <HeaderButton
                  icon={bookmarkedHere ? BookmarkCheck : Bookmark}
-@@ -1142,6 +1193,15 @@
-             active={autoJump}
-             onClick={toggleAutoJump}
-           />
-+          {canLookup && (
-+            <MenuToolButton
-+              icon={Languages}
-+              label={t("Model translation for selections")}
-+              hint={t("Sends the selection and a short excerpt to your configured model.")}
-+              active={lookupModel}
-+              onClick={toggleLookupModel}
-+            />
-+          )}
-           {ownAnnotationList && (
-             <MenuToolButton
-               icon={showAnnotations ? PanelRightClose : PanelRightOpen}
-@@ -1283,6 +1343,8 @@
+@@ -1283,6 +1333,8 @@
                jump={materialJump}
                highlightedAnnotationId={activeAnnotationId}
                onSelection={openSelection}
@@ -637,7 +617,7 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
                onAnnotationClick={(annotation) =>
                  setActiveAnnotationId(annotation.annotation_id)
                }
-@@ -1341,6 +1403,16 @@
+@@ -1341,6 +1393,17 @@
            onCitation={(color) => commitSelection("citation", color)}
            onAsk={() => askAboutSelection()}
            aiActions={aiActions}
@@ -648,17 +628,43 @@ diff --git a/web/components/reading/ReaderPane.tsx b/web/components/reading/Read
 +              selection={selection.lookup}
 +              title={`${material.title} ${material.filename}`}
 +              useModel={lookupModel}
++              modelSelection={lookupModelSelection}
 +              enableModel={() => setLookupModel(true)}
 +            />
 +          )}
            // Closes the popover WITHOUT dropping the selection, so the
            // toolbar's selection-gated actions stay reachable.
            onDismiss={() => setPopoverOpen(false)}
+@@ -1353,6 +1416,7 @@
+ function HeaderButton({
+   icon: Icon,
+   label,
++  hint,
+   onClick,
+   active,
+   spinning,
+@@ -1363,6 +1427,7 @@
+ }: {
+   icon: typeof FileText;
+   label: string;
++  hint?: string;
+   onClick: () => void;
+   active?: boolean;
+   spinning?: boolean;
+@@ -1372,7 +1437,7 @@
+   className?: string;
+ }) {
+   return (
+-    <Tooltip label={label} suppressed={Boolean(menu && active)}>
++    <Tooltip label={hint ? `${label} · ${hint}` : label} suppressed={Boolean(menu && active)}>
+       <button
+         ref={buttonRef}
+         type="button"
 diff --git a/web/components/reading/ReadingLookup.tsx b/web/components/reading/ReadingLookup.tsx
 new file mode 100644
 --- /dev/null
 +++ b/web/components/reading/ReadingLookup.tsx
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,287 @@
 +// SPDX-License-Identifier: Apache-2.0
 +// Modified by SaMappp for inline reading lookup; see NOTICE.
 +"use client";
@@ -667,6 +673,7 @@ new file mode 100644
 +import { createPortal } from "react-dom";
 +import { useTranslation } from "react-i18next";
 +import { apiFetch, apiUrl } from "@/shared/api/client";
++import type { LLMSelection } from "@/features/chat/model/protocol";
 +import {
 +  courseMeaning,
 +  localDictionaryMeaning,
@@ -813,19 +820,19 @@ new file mode 100644
 +}
 +
 +export function SelectionMeaning({
-+  materialId, selection, title, useModel, enableModel,
++  materialId, selection, title, useModel, modelSelection, enableModel,
 +}: {
 +  materialId: string;
 +  selection: LookupText;
 +  title: string;
 +  useModel: boolean;
++  modelSelection: LLMSelection | null;
 +  enableModel: () => void;
 +}) {
 +  const { t } = useTranslation();
 +  const course = courseMeaning(selection.text, selection.context, title);
 +  const courseTranslation = course?.translation;
 +  const [offline, setOffline] = useState<LookupMeaning | null>();
-+  const [online, setOnline] = useState<LookupMeaning | null>();
 +  const tooLong = selection.text.length > QUICK_TRANSLATION_LIMIT;
 +
 +  useEffect(() => {
@@ -838,8 +845,67 @@ new file mode 100644
 +  }, [courseTranslation, selection.text, tooLong]);
 +
 +  const modelNeeded = !tooLong && !course && offline !== undefined && (!offline || offline.ambiguous);
++  const local = course ?? offline;
++  const showModel = useModel && modelNeeded;
++  let status: string | undefined;
++  if (tooLong) status = t("Select a shorter passage (up to 480 characters).");
++  else if (!local && offline === undefined) status = t("Looking up…");
++  else if (!local && !showModel) status = t("No offline meaning");
++
++  const disclosure = t("Sends the selection and a short excerpt to the reading companion model.");
++  return (
++    <div data-reading-selection-meaning className="mb-1.5 w-72 max-w-full border-b border-[var(--border)] px-2 pb-1.5 pt-1">
++      <p lang="en" className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]">
++        {selection.text}
++      </p>
++      <div className="mt-0.5 max-h-32 space-y-1.5 overflow-auto">
++        <div role="status" data-reading-local-meaning>
++          {local && (
++            <>
++              <p className="text-[10px] font-medium text-[var(--muted-foreground)]">{t("Dictionary meaning")}</p>
++              <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{local.translation}</p>
++            </>
++          )}
++          {status && <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">{status}</p>}
++        </div>
++        {showModel && (
++          <ModelMeaning
++            key={JSON.stringify(modelSelection)}
++            materialId={materialId}
++            selection={selection}
++            modelSelection={modelSelection}
++            afterLocalMeaning={Boolean(local)}
++          />
++        )}
++      </div>
++      {!useModel && modelNeeded && (
++        <>
++          <button
++            type="button"
++            onClick={enableModel}
++            aria-describedby="reading-model-disclosure"
++            className="mt-1 rounded text-[11px] font-medium text-[var(--primary)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
++          >
++            {t("Enable model translation for this reading session")}
++          </button>
++          <p id="reading-model-disclosure" className="mt-0.5 text-[10px] leading-snug text-[var(--muted-foreground)]">
++            {disclosure}
++          </p>
++        </>
++      )}
++    </div>
++  );
++}
++
++function ModelMeaning({ materialId, selection, modelSelection, afterLocalMeaning }: {
++  materialId: string;
++  selection: LookupText;
++  modelSelection: LLMSelection | null;
++  afterLocalMeaning: boolean;
++}) {
++  const { t } = useTranslation();
++  const [online, setOnline] = useState<LookupMeaning | null>();
 +  useEffect(() => {
-+    if (!useModel || !modelNeeded) return;
 +    const controller = new AbortController();
 +    const { text, locator, context } = selection;
 +    const translate = async () => {
@@ -849,7 +915,7 @@ new file mode 100644
 +          {
 +            method: "POST",
 +            headers: { "Content-Type": "application/json" },
-+            body: JSON.stringify({ locator, selection: text, context }),
++            body: JSON.stringify({ locator, selection: text, context, llm_selection: modelSelection }),
 +            signal: controller.signal,
 +          },
 +        );
@@ -868,40 +934,19 @@ new file mode 100644
 +      window.clearTimeout(timer);
 +      controller.abort();
 +    };
-+  }, [materialId, modelNeeded, selection, useModel]);
-+
-+  const result = (useModel ? online : undefined) ?? course ?? offline;
-+  let status: string | undefined;
-+  if (tooLong) status = t("Select a shorter passage (up to 480 characters).");
-+  else if (useModel && modelNeeded && online === undefined) status = t("Translating…");
-+  else if (useModel && modelNeeded && online === null) status = t("Translation unavailable. Try selecting again.");
-+  else if (!result && offline === null) status = t("No offline meaning");
-+  else if (!result) status = t("Looking up…");
++  }, [materialId, modelSelection, selection]);
 +
 +  return (
-+    <div data-reading-selection-meaning className="mb-1.5 w-72 max-w-full border-b border-[var(--border)] px-2 pb-1.5 pt-1">
-+      <p lang="en" className="line-clamp-2 break-words text-[11px] leading-snug text-[var(--muted-foreground)]">
-+        {selection.text}
-+      </p>
-+      <div role="status" className="mt-0.5 max-h-32 overflow-auto">
-+        {result && <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{result.translation}</p>}
-+        {result?.note && <p lang="zh-Hans" className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">{result.note}</p>}
-+        {status && <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">{status}</p>}
-+      </div>
-+      {!useModel && modelNeeded && (
-+        <button
-+          type="button"
-+          onClick={enableModel}
-+          title={t("Sends the selection and a short excerpt to your configured model.")}
-+          aria-describedby="reading-model-disclosure"
-+          className="mt-1 rounded text-[11px] font-medium text-[var(--primary)] underline underline-offset-2 focus-visible:outline focus-visible:outline-2"
-+        >
-+          {t("Enable model translation for this reading session")}
-+        </button>
-+      )}
-+      {!useModel && modelNeeded && (
-+        <p id="reading-model-disclosure" className="mt-0.5 text-[10px] leading-snug text-[var(--muted-foreground)]">
-+          {t("Sends the selection and a short excerpt to your configured model.")}
++    <div role="status" data-reading-model-meaning className={afterLocalMeaning ? "border-t border-[var(--border)] pt-1.5" : undefined}>
++      <p className="text-[10px] font-medium text-[var(--muted-foreground)]">{t("Model translation")}</p>
++      {online ? (
++        <>
++          <p lang="zh-Hans" className="break-words text-[13px] font-medium leading-relaxed text-[var(--foreground)]">{online.translation}</p>
++          {online.note && <p lang="zh-Hans" className="mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)]">{online.note}</p>}
++        </>
++      ) : (
++        <p className="text-[11px] leading-snug text-[var(--muted-foreground)]">
++          {online === undefined ? t("Translating…") : t("Translation unavailable. Try selecting again.")}
 +        </p>
 +      )}
 +    </div>
@@ -1095,7 +1140,7 @@ diff --git a/web/components/reading/workspace/ReadingWorkspace.tsx b/web/compone
 +++ b/web/components/reading/workspace/ReadingWorkspace.tsx
 @@ -1,3 +1,5 @@
 +// SPDX-License-Identifier: Apache-2.0
-+// Modified by SaMappp for reading material order; see NOTICE.
++// Modified by SaMappp for reading material order and inline lookup; see NOTICE.
  "use client";
  
  import { scopedUrl } from "@/lib/workspace-scope";
@@ -1142,6 +1187,14 @@ diff --git a/web/components/reading/workspace/ReadingWorkspace.tsx b/web/compone
          </div>
          {scrimClass && (
            <button
+@@ -581,6 +598,7 @@
+             <div className="h-full [&>div]:border-r-0">
+               <ReaderPane
+                 sessionId={state.sessionId ?? sessionIdParam}
++                lookupModelSelection={state.llmSelection}
+                 externalJump={documentJump}
+                 onHeadingsChange={setPageHeadings}
+                 onActiveHeadingChange={setActiveHeadingId}
 diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
 --- a/web/contracts/generated/api.ts
 +++ b/web/contracts/generated/api.ts
@@ -1172,10 +1225,19 @@ diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
    readonly "/api/reading/materials/{material_id}/quiz/rewards": {
      readonly parameters: {
        readonly query?: never;
-@@ -16271,6 +16291,25 @@
+@@ -16271,6 +16291,36 @@
         * @default 0
         */
        readonly wrong: number;
++    };
++    /** QuickTranslationModel */
++    readonly QuickTranslationModel: {
++      /** Model Id */
++      readonly model_id: string;
++      /** Profile Id */
++      readonly profile_id: string;
++      /** Reasoning Effort */
++      readonly reasoning_effort?: string | null;
 +    };
 +    /** QuickTranslationPayload */
 +    readonly QuickTranslationPayload: {
@@ -1184,6 +1246,8 @@ diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
 +       * @default
 +       */
 +      readonly context: string;
++      readonly llm_selection?:
++        components["schemas"]["QuickTranslationModel"] | null;
 +      /** Locator */
 +      readonly locator: number;
 +      /** Selection */
@@ -1198,10 +1262,12 @@ diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
      };
      /** QuizAnswerItem */
      readonly QuizAnswerItem: {
-@@ -19175,6 +19214,10 @@
+@@ -19175,6 +19225,12 @@
    components["schemas"]["QuestionBankMaterial"];
  export type SchemaQuestionBankStats =
    components["schemas"]["QuestionBankStats"];
++export type SchemaQuickTranslationModel =
++  components["schemas"]["QuickTranslationModel"];
 +export type SchemaQuickTranslationPayload =
 +  components["schemas"]["QuickTranslationPayload"];
 +export type SchemaQuickTranslationResult =
@@ -1209,7 +1275,7 @@ diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
  export type SchemaQuizAnswerItem = components["schemas"]["QuizAnswerItem"];
  export type SchemaQuizAnswersPayload =
    components["schemas"]["QuizAnswersPayload"];
-@@ -36009,6 +36052,45 @@
+@@ -36009,6 +36065,45 @@
        };
      };
    };
@@ -1258,10 +1324,44 @@ diff --git a/web/contracts/generated/api.ts b/web/contracts/generated/api.ts
 diff --git a/web/contracts/schema/openapi.json b/web/contracts/schema/openapi.json
 --- a/web/contracts/schema/openapi.json
 +++ b/web/contracts/schema/openapi.json
-@@ -9639,6 +9639,51 @@
+@@ -9639,6 +9639,95 @@
            }
          },
          "title": "QuestionBankStats",
++        "type": "object"
++      },
++      "QuickTranslationModel": {
++        "properties": {
++          "model_id": {
++            "maxLength": 128,
++            "minLength": 1,
++            "title": "Model Id",
++            "type": "string"
++          },
++          "profile_id": {
++            "maxLength": 128,
++            "minLength": 1,
++            "title": "Profile Id",
++            "type": "string"
++          },
++          "reasoning_effort": {
++            "anyOf": [
++              {
++                "maxLength": 16,
++                "type": "string"
++              },
++              {
++                "type": "null"
++              }
++            ],
++            "title": "Reasoning Effort"
++          }
++        },
++        "required": [
++          "profile_id",
++          "model_id"
++        ],
++        "title": "QuickTranslationModel",
 +        "type": "object"
 +      },
 +      "QuickTranslationPayload": {
@@ -1271,6 +1371,16 @@ diff --git a/web/contracts/schema/openapi.json b/web/contracts/schema/openapi.js
 +            "maxLength": 720,
 +            "title": "Context",
 +            "type": "string"
++          },
++          "llm_selection": {
++            "anyOf": [
++              {
++                "$ref": "#/components/schemas/QuickTranslationModel"
++              },
++              {
++                "type": "null"
++              }
++            ]
 +          },
 +          "locator": {
 +            "minimum": 1.0,
@@ -1310,7 +1420,7 @@ diff --git a/web/contracts/schema/openapi.json b/web/contracts/schema/openapi.js
          "type": "object"
        },
        "QuizAnswerItem": {
-@@ -49970,6 +50015,91 @@
+@@ -49970,6 +50059,91 @@
          ]
        }
      },
@@ -1761,7 +1871,7 @@ diff --git a/web/locales/en/app.json b/web/locales/en/app.json
    "Nothing here yet": "Nothing here yet",
    "Open folder": "Open folder",
    "Recent conversations": "Recent conversations",
-@@ -6406,5 +6410,14 @@
+@@ -6406,5 +6410,16 @@
    "Reset learning text": "Reset learning text",
    "language.portuguese": "Portuguese",
    "language.japanese": "Japanese",
@@ -1769,7 +1879,9 @@ diff --git a/web/locales/en/app.json b/web/locales/en/app.json
 +  "language.turkish": "Türkçe",
 +  "Hover to look up English words": "Hover to look up English words",
 +  "Model translation for selections": "Model translation for selections",
-+  "Sends the selection and a short excerpt to your configured model.": "Sends the selection and a short excerpt to your configured model.",
++  "Sends the selection and a short excerpt to the reading companion model.": "Sends the selection and a short excerpt to the reading companion model.",
++  "Dictionary meaning": "Dictionary meaning",
++  "Model translation": "Model translation",
 +  "Enable model translation for this reading session": "Enable model translation for this reading session",
 +  "No offline meaning": "No offline meaning",
 +  "Select a shorter passage (up to 480 characters).": "Select a shorter passage (up to 480 characters).",
@@ -1791,7 +1903,7 @@ diff --git a/web/locales/zh/app.json b/web/locales/zh/app.json
    "Nothing here yet": "这里还没有内容",
    "Open folder": "打开资料组",
    "Recent conversations": "最近对话",
-@@ -6406,5 +6410,14 @@
+@@ -6406,5 +6410,16 @@
    "Reset learning text": "重置学习文字",
    "language.portuguese": "葡萄牙语",
    "language.japanese": "日语",
@@ -1799,7 +1911,9 @@ diff --git a/web/locales/zh/app.json b/web/locales/zh/app.json
 +  "language.turkish": "Türkçe",
 +  "Hover to look up English words": "悬停查词",
 +  "Model translation for selections": "划选时使用模型翻译",
-+  "Sends the selection and a short excerpt to your configured model.": "会将选中文字和少量上下文发送给你配置的模型。",
++  "Sends the selection and a short excerpt to the reading companion model.": "会将选中文字和少量上下文发送给伴读所用的模型。",
++  "Dictionary meaning": "词典释义",
++  "Model translation": "模型译文",
 +  "Enable model translation for this reading session": "本次阅读启用模型划译",
 +  "No offline meaning": "本机词典没有匹配的释义",
 +  "Select a shorter passage (up to 480 characters).": "请缩短选区（最多 480 字符）。",
@@ -2017,7 +2131,23 @@ diff --git a/web/tests/e2e/pdf-reading-resize.audit.ts b/web/tests/e2e/pdf-readi
    }
    return Buffer.from(document.output("arraybuffer"));
  }
-@@ -148,6 +155,68 @@
+@@ -75,6 +82,15 @@
+             provider: "provider",
+             is_active_default: true,
+           },
++          {
++            profile_id: "p",
++            model_id: "selected",
++            profile_name: "Profile",
++            model_name: "Companion model",
++            model: "companion-model",
++            provider: "provider",
++            is_active_default: false,
++          },
+         ],
+       });
+     }
+@@ -148,6 +164,92 @@
    });
  });
  
@@ -2028,8 +2158,9 @@ diff --git a/web/tests/e2e/pdf-reading-resize.audit.ts b/web/tests/e2e/pdf-readi
 +    translationRequests += 1;
 +    const payload = route.request().postDataJSON();
 +    expect(payload.locator).toBe(1);
-+    expect(payload.selection).toBe(LOOKUP_SENTENCE);
-+    await route.fulfill({ json: { translation: "矩阵的秩等于主元的个数。", note: "" } });
++    expect(payload.selection).toBe("elaborate");
++    expect(payload.llm_selection).toEqual({ profile_id: "p", model_id: "selected" });
++    await route.fulfill({ json: { translation: "这里是形容词，意为精心制作的。", note: "" } });
 +  });
 +  await page.goto(`/learning/reading/${WORKSPACE_ID}/sessions/${SESSION_ID}`);
 +  const line = page.locator(".textLayer span").filter({ hasText: LOOKUP_SENTENCE });
@@ -2042,12 +2173,15 @@ diff --git a/web/tests/e2e/pdf-reading-resize.audit.ts b/web/tests/e2e/pdf-readi
 +    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
 +  });
 +  const hoverSwitch = page.getByRole("button", { name: "Hover to look up English words" });
++  const modelSwitch = page.getByRole("button", { name: "Model translation for selections", exact: true });
 +  await expect(hoverSwitch).toHaveAttribute("aria-pressed", "false");
++  await expect(modelSwitch).toHaveAttribute("aria-pressed", "false");
 +  await hoverSwitch.click();
 +  await page.mouse.move(position.x, position.y);
 +  await expect(page.locator("[data-reading-hover-meaning]")).toContainText("秩");
 +  expect(translationRequests).toBe(0);
-+  const dictionaryWord = await page.locator(".textLayer span").filter({ hasText: "elaborate example" }).evaluate((element) => {
++  const dictionaryLine = page.locator(".textLayer span").filter({ hasText: "elaborate example" });
++  const dictionaryWord = await dictionaryLine.evaluate((element) => {
 +    const start = element.textContent!.indexOf("elaborate");
 +    const range = new Range();
 +    range.setStart(element.firstChild!, start);
@@ -2062,25 +2196,45 @@ diff --git a/web/tests/e2e/pdf-reading-resize.audit.ts b/web/tests/e2e/pdf-readi
 +  await page.mouse.move(2, 2);
 +  await expect(page.locator("[data-reading-hover-meaning]")).toHaveCount(0);
 +
-+  await line.evaluate((element) => {
++  const selectWord = () => dictionaryLine.evaluate((element) => {
++    const start = element.textContent!.indexOf("elaborate");
 +    const range = new Range();
-+    range.selectNodeContents(element);
++    range.setStart(element.firstChild!, start);
++    range.setEnd(element.firstChild!, start + "elaborate".length);
 +    const selection = window.getSelection()!;
 +    selection.removeAllRanges();
 +    selection.addRange(range);
 +    element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 +  });
++  await page.getByRole("button", { name: "Select model", exact: true }).click();
++  await page.getByRole("button", { name: "Companion model | Profile", exact: true }).click();
++  await selectWord();
 +  const meaning = page.locator("[data-reading-selection-meaning]");
-+  await expect(meaning).toContainText(LOOKUP_SENTENCE);
++  const dictionaryMeaning = meaning.locator("[data-reading-local-meaning]");
++  const modelMeaning = meaning.locator("[data-reading-model-meaning]");
++  await expect(dictionaryMeaning).toContainText("详尽的");
 +  const enable = meaning.getByRole("button", { name: "Enable model translation for this reading session" });
 +  await expect(enable).toBeVisible();
 +  expect(translationRequests).toBe(0);
 +  await enable.click();
-+  await expect(meaning).toContainText("矩阵的秩等于主元的个数。");
++  await expect(modelSwitch).toHaveAttribute("aria-pressed", "true");
++  await expect(modelMeaning).toContainText("这里是形容词，意为精心制作的。");
++  await expect(dictionaryMeaning).toContainText("详尽的");
 +  expect(translationRequests).toBe(1);
 +  await expect(page.getByRole("button", { name: "Highlight", exact: true })).toBeVisible();
 +  await page.keyboard.press("Escape");
 +  await expect(meaning).toHaveCount(0);
++  await modelSwitch.click();
++  await expect(modelSwitch).toHaveAttribute("aria-pressed", "false");
++  await selectWord();
++  await expect(dictionaryMeaning).toContainText("详尽的");
++  await expect(modelMeaning).toHaveCount(0);
++  expect(translationRequests).toBe(1);
++  await modelSwitch.click();
++  await expect(modelSwitch).toHaveAttribute("aria-pressed", "true");
++  await selectWord();
++  await expect(modelMeaning).toContainText("这里是形容词，意为精心制作的。");
++  expect(translationRequests).toBe(2);
 +});
 +
  async function withinPage(root: Locator, locator: number): Promise<number> {

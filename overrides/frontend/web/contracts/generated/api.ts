@@ -16292,6 +16292,15 @@ export interface components {
        */
       readonly wrong: number;
     };
+    /** QuickTranslationModel */
+    readonly QuickTranslationModel: {
+      /** Model Id */
+      readonly model_id: string;
+      /** Profile Id */
+      readonly profile_id: string;
+      /** Reasoning Effort */
+      readonly reasoning_effort?: string | null;
+    };
     /** QuickTranslationPayload */
     readonly QuickTranslationPayload: {
       /**
@@ -16299,6 +16308,8 @@ export interface components {
        * @default
        */
       readonly context: string;
+      readonly llm_selection?:
+        components["schemas"]["QuickTranslationModel"] | null;
       /** Locator */
       readonly locator: number;
       /** Selection */
@@ -19214,6 +19225,8 @@ export type SchemaQuestionBankMaterial =
   components["schemas"]["QuestionBankMaterial"];
 export type SchemaQuestionBankStats =
   components["schemas"]["QuestionBankStats"];
+export type SchemaQuickTranslationModel =
+  components["schemas"]["QuickTranslationModel"];
 export type SchemaQuickTranslationPayload =
   components["schemas"]["QuickTranslationPayload"];
 export type SchemaQuickTranslationResult =

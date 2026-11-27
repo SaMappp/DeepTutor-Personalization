@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Modified by SaMappp for reading material order; see NOTICE.
+// Modified by SaMappp for reading material order and inline lookup; see NOTICE.
 "use client";
 
 import { scopedUrl } from "@/lib/workspace-scope";
@@ -598,6 +598,7 @@ export function ReadingWorkspacePage() {
             <div className="h-full [&>div]:border-r-0">
               <ReaderPane
                 sessionId={state.sessionId ?? sessionIdParam}
+                lookupModelSelection={state.llmSelection}
                 externalJump={documentJump}
                 onHeadingsChange={setPageHeadings}
                 onActiveHeadingChange={setActiveHeadingId}
